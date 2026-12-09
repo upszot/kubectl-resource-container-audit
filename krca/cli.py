@@ -129,7 +129,7 @@ def create_parser():
     history_group.add_argument(
         "--history",
         action="store_true",
-        help="Agregar columnas históricas calculadas desde Prometheus (con -o wide agrega además STATUS/SAMPLES/NODE)"
+        help="Agregar columnas históricas calculadas desde Prometheus (sin -o wide muestra STATUS/RESTARTS, con -o wide muestra STATUS/RESTARTS/SAMPLES/NODE)"
     )
     history_group.add_argument(
         "--history-window",
@@ -245,14 +245,14 @@ Opciones:
   --force               Sobrescribir archivo existente
   --landscape           Orientación horizontal para PDF
 
-Umbrales configurables:
+Umbles configurables:
   --warning-pct PCT     Porcentaje de warning (default: {DEFAULT_WARNING_PCT}%)
   --danger-pct PCT      Porcentaje de danger (default: {DEFAULT_DANGER_PCT}%)
   --diff-pct PCT        Porcentaje de diferencia (default: {DEFAULT_DIFF_PCT}%)
   --underuse-pct PCT    Porcentaje de infrautilización (default: {DEFAULT_UNDERUSE_PCT}%)
 
 Análisis histórico (Prometheus):
-  --history             Agregar columnas históricas (con -o wide: STATUS, SAMPLES, NODE)
+  --history             Agregar columnas históricas (sin -o wide: STATUS/RESTARTS; con -o wide: STATUS/RESTARTS/SAMPLES/NODE)
   --history-window DUR  Ventana de análisis (default: 7d; ej: 90m, 12h, 7d)
   --history-step DUR    Paso de muestreo (default: 5m)
   --prometheus-namespace NS
@@ -267,3 +267,4 @@ Columnas disponibles para custom-columns:
 """
     print(help_text)
     return 0
+

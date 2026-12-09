@@ -153,9 +153,24 @@ Además del uso instantáneo (`kubectl top`), KRCA puede analizar el consumo
 histórico de los contenedores consultando **Prometheus** (kube-prometheus-stack)
 que esté corriendo en el mismo cluster.
 
-Con `--history` las columnas históricas se agregan a la tabla base;
-con `-o wide --history` se muestra además `STATUS`, `RESTARTS`, `SAMPLES`,
-`NODE_IP` y `NODE`.
+Con `--history` las columnas históricas se agregan a la tabla base.
+Si se usa sin `-o wide`, muestra `STATUS` y `RESTARTS` adicionales.
+Si se usa con `-o wide`, muestra `STATUS`, `RESTARTS`, `SAMPLES`, `NODE_IP` y `NODE`.
+
+```sh
+# Histórico sobre la tabla base (CPU/MEM + promedios y picos) -
+# muestra STATUS y RESTARTS junto con columnas históricas
+kubectl krca -n production --history
+
+# Histórico con todas las columnas (incluye STATUS, RESTARTS, SAMPLES y NODE)
+kubectl krca -n production -o wide --history
+
+# Últimos 7 días en todos los namespaces
+kubectl krca -A --history --history-window 7d
+
+# Exportar el análisis semanal a HTML
+kubectl krca -A -o wide --history --history-window 7d --output-file audit.html
+```
 
 ```sh
 # Histórico sobre la tabla base (CPU/MEM + promedios y picos)

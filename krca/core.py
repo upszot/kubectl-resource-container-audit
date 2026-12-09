@@ -60,11 +60,11 @@ class KRCAnalyzer:
                 return self.COLUMN_ORDER[:13]
             return base_headers
 
-        # Con histórico: el bloque CPU/MEM se agrega a la tabla base.
+        # Con histórico y sin -o wide: base + STATUS + RESTARTS + histórico
         historical_headers = ["CPU_AVG", "CPU_P95", "CPU_MAX", "MEM_AVG", "MEM_MAX"]
 
         if not self.wide_output:
-            return base_headers + historical_headers
+            return base_headers + ["STATUS", "RESTARTS"] + historical_headers
 
         # -o wide + --history: todas las columnas, con NODE al final.
         return (
@@ -287,7 +287,7 @@ class KRCAnalyzer:
             table_output = tabulate(
                 colored_data,
                 headers=[f"{ResourceColorizer.BOLD if self.use_color else ''}{h}{ResourceColorizer.RESET if self.use_color else ''}"
-                        for h in self.headers],
+                         for h in self.headers],
                 showindex=getattr(self.args, 'number', False),
                 tablefmt="plain"  # Formato sin líneas de separación
             )
