@@ -153,9 +153,10 @@ Además del uso instantáneo (`kubectl top`), KRCA puede analizar el consumo
 histórico de los contenedores consultando **Prometheus** (kube-prometheus-stack)
 que esté corriendo en el mismo cluster.
 
-Con `--history` las columnas históricas se agregan a la tabla base.
-Si se usa sin `-o wide`, muestra `STATUS` y `RESTARTS` adicionales.
-Si se usa con `-o wide`, muestra `STATUS`, `RESTARTS`, `SAMPLES`, `NODE_IP` y `NODE`.
+Con `--history` las columnas históricas se agregan a la tabla base:
+`CPU_AVG`, `CPU_P95`, `MEM_P95`, `CPU_MAX`, `MEM_AVG` y `MEM_MAX`.
+Si se usa sin `-o wide`, muestra además `STATUS` y `RESTARTS`.
+Si se usa con `-o wide`, muestra además `STATUS`, `RESTARTS`, `SAMPLES`, `NODE_IP` y `NODE`.
 
 ```sh
 # Histórico sobre la tabla base (CPU/MEM + promedios y picos) -
@@ -202,13 +203,14 @@ Métricas utilizadas (cAdvisor):
 | `CPU_P95` | Percentil 95 de CPU (milicores) |
 | `CPU_MAX` | Pico de CPU (milicores) |
 | `MEM_AVG` | Promedio de memoria de trabajo (MiB) |
+| `MEM_P95` | Percentil 95 de memoria de trabajo (MiB) |
 | `MEM_MAX` | Pico de memoria de trabajo (MiB) |
 | `SAMPLES` | Cantidad de muestras usadas en el cálculo (sólo con `-o wide`) |
 
 ### Colores en el modo histórico
 
 Se aplican las mismas reglas que en la vista live, usando el **promedio** para
-CPU y el **pico** para memoria:
+CPU y los **picos (p95/máximo)** para memoria:
 
 | Color | Significado |
 |---|---|
@@ -233,7 +235,7 @@ También se pueden pedir columnas históricas con `-o custom-columns`, sin
 necesidad de `-o wide`:
 
 ```sh
-kubectl krca -n production -o custom-columns=POD,CONTAINER,CPU_AVG,MEM_MAX \
+kubectl krca -n production -o custom-columns=POD,CONTAINER,CPU_AVG,MEM_P95,MEM_MAX \
   --history --history-window 7d
 ```
 
@@ -271,7 +273,7 @@ roleRef:
 
 - La ventana no puede superar la retención de Prometheus (en kube-prometheus-stack
   suele ser `10d`). Ajuste `--history-window` o la retención del stack.
-- `CPU_P95`, `CPU_MAX` y `MEM_MAX` se calculan sobre el paso de muestreo. Para
+- `CPU_P95`, `CPU_MAX`, `MEM_P95` y `MEM_MAX` se calculan sobre el paso de muestreo. Para
   detectar picos muy cortos use un paso menor: `--history-step 1m`.
 - Sólo se muestran los pods que existen en el momento de la auditoría; las series
   de pods eliminados se ignoran.

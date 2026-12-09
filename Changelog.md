@@ -1,5 +1,25 @@
 # Changelog
 
+## Version 6.1.5
+- [X] Added:
+  - Nueva columna histórica `MEM_P95` (percentil 95 de memoria RAM, en MiB),
+    disponible con `--history` tanto en la vista simple como con `-o wide`.
+  - Orden de las columnas históricas: `CPU_AVG`, `CPU_P95`, `MEM_P95`,
+    `CPU_MAX`, `MEM_AVG`, `MEM_MAX`.
+- [X] FIX:
+  - `MEM_P95` se colorea con la misma regla de pico que el resto del histórico
+    y se acepta en `-o custom-columns`.
+  - Corregido el relleno de filas sin datos históricos, que descuadraba la
+    vista `-o wide`.
+
+## Version 6.1.4
+- [X] Added:
+  - `--history` ahora muestra columnas base + `STATUS` + `RESTARTS` + columnas históricas cuando se usa sin `-o wide`, en el orden: `NAMESPACE,POD,CONTAINER,CPU,REQ_CPU,LIM_CPU,MEMORY,REQ_MEM,LIM_MEM,STATUS,RESTARTS,CPU_AVG,CPU_P95,CPU_MAX,MEM_AVG,MEM_MAX`.
+  - `--history` con `-o wide` muestra todas las columnas incluyendo `SAMPLES, NODE_IP, NODE`.
+  - Se eliminó la necesidad de especificar `-o wide` al usar `--history`.
+- [X] Changed:
+  - El mensaje de ayuda de `--history` ahora refleja que funciona sin `-o wide` y muestra `STATUS/RESTARTS` en vista básica, o `STATUS/RESTARTS/SAMPLES/NODE` en vista wide.
+
 ## Version 6.1.3
 - [X] Changed:
   - `--history` ya no activa `-o wide`: agrega `CPU_AVG`, `CPU_P95`, `CPU_MAX`,
@@ -12,14 +32,6 @@
 - [X] FIX:
   - Eliminada la duplicación de `RESTARTS` y unificado el orden de
     `NODE_IP`/`NODE` al combinar `-o wide` con `--history`.
-
-## Version 6.1.4
-- [X] Added:
-  - `--history` ahora muestra columnas base + `STATUS` + `RESTARTS` + columnas históricas cuando se usa sin `-o wide`, en el orden: `NAMESPACE,POD,CONTAINER,CPU,REQ_CPU,LIM_CPU,MEMORY,REQ_MEM,LIM_MEM,STATUS,RESTARTS,CPU_AVG,CPU_P95,CPU_MAX,MEM_AVG,MEM_MAX`.
-  - `--history` con `-o wide` muestra todas las columnas incluyendo `SAMPLES, NODE_IP, NODE`.
-  - Se eliminó la necesidad de especificar `-o wide` al usar `--history`.
-- [X] Changed:
-  - El mensaje de ayuda de `--history` ahora refleja que funciona sin `-o wide` y muestra `STATUS/RESTARTS` en vista básica, o `STATUS/RESTARTS/SAMPLES/NODE` en vista wide.
 
 ## Version 6.1.2
 - [X] FIX:

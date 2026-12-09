@@ -18,7 +18,7 @@ class ResourceColorizer:
     BLUE = "\033[34m"
 
     # Columnas que usan la lógica de color histórica
-    HISTORICAL_COLUMNS = ('CPU_AVG', 'CPU_P95', 'CPU_MAX', 'MEM_AVG', 'MEM_MAX')
+    HISTORICAL_COLUMNS = ('CPU_AVG', 'CPU_P95', 'CPU_MAX', 'MEM_AVG', 'MEM_P95', 'MEM_MAX')
 
     @classmethod
     def red(cls, text: str) -> str:
@@ -154,15 +154,15 @@ class ResourceColorizer:
         )
 
     @classmethod
-    def colorize_historical(cls, cpu_avg, cpu_p95, cpu_max, mem_avg, mem_max,
+    def colorize_historical(cls, cpu_avg, cpu_p95, cpu_max, mem_avg, mem_p95, mem_max,
                             req_cpu, req_mem, lim_cpu, lim_mem,
                             warning_pct, danger_pct, diff_pct, underuse_pct):
         """
         Determina los colores para las columnas históricas.
 
-        - CPU se evalúa con el promedio (uso típico).
-        - Memoria se evalúa con el promedio en MEM_AVG y con el pico en MEM_MAX,
-          que es el valor que anticipa un OOMKill.
+        - CPU se evalúa con el promedio (uso típico) y sus picos (p95/máximo).
+        - Memoria se evalúa con el promedio en MEM_AVG y con los picos en
+          MEM_P95/MEM_MAX, que anticipan un OOMKill.
 
         Retorna un diccionario columna -> código ANSI.
         """
@@ -190,6 +190,11 @@ class ResourceColorizer:
                 KRCAUtils.parse_cpu_to_millicores
             ),
             'MEM_AVG': mem_avg_color,
+            'MEM_P95': cls._color_peak(
+                mem_p95, req_mem, lim_mem,
+                warning_pct, danger_pct, underuse_pct,
+                KRCAUtils.parse_memory_to_mib
+            ),
             'MEM_MAX': cls._color_peak(
                 mem_max, req_mem, lim_mem,
                 warning_pct, danger_pct, underuse_pct,

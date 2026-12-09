@@ -17,7 +17,7 @@ DEFAULT_PROMETHEUS_TIMEOUT = 60
 
 # Columnas históricas (requieren Prometheus)
 HISTORICAL_COLUMNS = [
-    'CPU_AVG', 'CPU_P95', 'CPU_MAX', 'MEM_AVG', 'MEM_MAX', 'SAMPLES'
+    'CPU_AVG', 'CPU_P95', 'CPU_MAX', 'MEM_AVG', 'MEM_P95', 'MEM_MAX', 'SAMPLES'
 ]
 
 # Columnas disponibles para custom-columns
