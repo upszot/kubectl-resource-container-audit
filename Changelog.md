@@ -4,8 +4,8 @@
 - [X] Added:
   - Nueva columna histórica `MEM_P95` (percentil 95 de memoria RAM, en MiB),
     disponible con `--history` tanto en la vista simple como con `-o wide`.
-  - Orden de las columnas históricas: `CPU_AVG`, `CPU_P95`, `MEM_P95`,
-    `CPU_MAX`, `MEM_AVG`, `MEM_MAX`.
+  - Orden de las columnas históricas: `CPU_AVG`, `CPU_P95`, `CPU_MAX`,
+    `MEM_AVG`, `MEM_P95`, `MEM_MAX`.
 - [X] FIX:
   - `MEM_P95` se colorea con la misma regla de pico que el resto del histórico
     y se acepta en `-o custom-columns`.

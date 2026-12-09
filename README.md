@@ -154,7 +154,7 @@ histórico de los contenedores consultando **Prometheus** (kube-prometheus-stack
 que esté corriendo en el mismo cluster.
 
 Con `--history` las columnas históricas se agregan a la tabla base:
-`CPU_AVG`, `CPU_P95`, `MEM_P95`, `CPU_MAX`, `MEM_AVG` y `MEM_MAX`.
+`CPU_AVG`, `CPU_P95`, `CPU_MAX`, `MEM_AVG`, `MEM_P95` y `MEM_MAX`.
 Si se usa sin `-o wide`, muestra además `STATUS` y `RESTARTS`.
 Si se usa con `-o wide`, muestra además `STATUS`, `RESTARTS`, `SAMPLES`, `NODE_IP` y `NODE`.
 

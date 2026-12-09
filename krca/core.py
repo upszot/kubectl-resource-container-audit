@@ -24,7 +24,7 @@ class KRCAnalyzer:
         "CPU", "REQ_CPU", "LIM_CPU",
         "MEMORY", "REQ_MEM", "LIM_MEM",
         "STATUS", "RESTARTS", "NODE_IP", "NODE",
-        "CPU_AVG", "CPU_P95", "MEM_P95", "CPU_MAX", "MEM_AVG", "MEM_MAX", "SAMPLES",
+        "CPU_AVG", "CPU_P95", "CPU_MAX", "MEM_AVG", "MEM_P95", "MEM_MAX", "SAMPLES",
     ]
 
     # Índices de columnas live/históricas dentro de COLUMN_ORDER
@@ -61,7 +61,7 @@ class KRCAnalyzer:
             return base_headers
 
         # Con histórico y sin -o wide: base + STATUS + RESTARTS + histórico
-        historical_headers = ["CPU_AVG", "CPU_P95", "MEM_P95", "CPU_MAX", "MEM_AVG", "MEM_MAX"]
+        historical_headers = ["CPU_AVG", "CPU_P95", "CPU_MAX", "MEM_AVG", "MEM_P95", "MEM_MAX"]
 
         if not self.wide_output:
             return base_headers + ["STATUS", "RESTARTS"] + historical_headers
@@ -96,9 +96,9 @@ class KRCAnalyzer:
         return [
             HistoryAnalyzer.format_millicores(cpu.get('avg')),
             HistoryAnalyzer.format_millicores(cpu.get('p95')),
-            HistoryAnalyzer.format_mib(mem.get('p95')),
             HistoryAnalyzer.format_millicores(cpu.get('max')),
             HistoryAnalyzer.format_mib(mem.get('avg')),
+            HistoryAnalyzer.format_mib(mem.get('p95')),
             HistoryAnalyzer.format_mib(mem.get('max')),
             str(samples) if samples else '-',
         ]
@@ -191,8 +191,8 @@ class KRCAnalyzer:
 
         if has_history:
             history_colors = ResourceColorizer.colorize_historical(
-                row[13], row[14], row[16],  # CPU_AVG, CPU_P95, CPU_MAX
-                row[17], row[15], row[18],  # MEM_AVG, MEM_P95, MEM_MAX
+                row[13], row[14], row[15],  # CPU_AVG, CPU_P95, CPU_MAX
+                row[16], row[17], row[18],  # MEM_AVG, MEM_P95, MEM_MAX
                 row[4], row[7],             # REQ_CPU, REQ_MEM
                 row[5], row[8],             # LIM_CPU, LIM_MEM
                 warnings, danger, diff, underuse
