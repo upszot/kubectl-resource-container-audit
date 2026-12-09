@@ -24,7 +24,7 @@ class KRCAnalyzer:
         "CPU", "REQ_CPU", "LIM_CPU",
         "MEMORY", "REQ_MEM", "LIM_MEM",
         "STATUS", "RESTARTS", "NODE_IP", "NODE",
-        "CPU_AVG", "CPU_P95", "CPU_MAX", "MEM_AVG", "MEM_MAX", "SAMPLES",
+        "CPU_AVG", "CPU_P95", "CPU_MAX", "MEM_P95", "MEM_AVG", "MEM_MAX", "SAMPLES",
     ]
 
     # Índices de columnas live/históricas dentro de COLUMN_ORDER
@@ -61,7 +61,7 @@ class KRCAnalyzer:
             return base_headers
 
         # Con histórico y sin -o wide: base + STATUS + RESTARTS + histórico
-        historical_headers = ["CPU_AVG", "CPU_P95", "CPU_MAX", "MEM_AVG", "MEM_MAX"]
+        historical_headers = ["CPU_AVG", "CPU_P95", "CPU_MAX", "MEM_AVG", "MEM_P95", "MEM_MAX"]
 
         if not self.wide_output:
             return base_headers + ["STATUS", "RESTARTS"] + historical_headers
@@ -87,7 +87,7 @@ class KRCAnalyzer:
     def _history_values(self, stats: Dict[str, Dict]) -> List[str]:
         """Formatea los estadísticos históricos de un contenedor."""
         if not stats:
-            return ['-', '-', '-', '-', '-', '-']
+            return ['-', '-', '-', '-', '-', '-', '-']
 
         cpu = stats.get('cpu') or {}
         mem = stats.get('mem') or {}
@@ -98,6 +98,7 @@ class KRCAnalyzer:
             HistoryAnalyzer.format_millicores(cpu.get('p95')),
             HistoryAnalyzer.format_millicores(cpu.get('max')),
             HistoryAnalyzer.format_mib(mem.get('avg')),
+            HistoryAnalyzer.format_mib(mem.get('p95')),
             HistoryAnalyzer.format_mib(mem.get('max')),
             str(samples) if samples else '-',
         ]
