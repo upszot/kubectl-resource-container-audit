@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # krca/colorizer.py - Módulo para manejo de colores y estilos
 
+import re
+
 from .utils import KRCAUtils
+
+_ANSI_ESCAPE_RE = re.compile(r'\x1b\[[0-9;]*m')
 
 class ResourceColorizer:
     """Clase para aplicar colores a los recursos según su estado y uso"""
@@ -84,14 +88,16 @@ class ResourceColorizer:
                 # Uso por encima del límite
                 usage_color = cls.RED
                 lim_color = cls.RED
-            elif req_num and lim_num and req_num <= usage_num <= lim_num:
-                # Uso normal entre request y limit
-                usage_color = cls.GREEN
-                req_color = cls.GREEN
             elif lim_num and (usage_num / lim_num * 100) > danger_pct:
+                # Uso en zona de peligro (> danger_pct del límite)
                 usage_color = cls.RED
             elif lim_num and (usage_num / lim_num * 100) > warning_pct:
+                # Uso en zona de advertencia (> warning_pct del límite)
                 usage_color = cls.YELLOW
+            elif req_num and lim_num and req_num <= usage_num <= lim_num:
+                # Uso normal entre request y limit (sin superar warning/danger)
+                usage_color = cls.GREEN
+                req_color = cls.GREEN
             elif req_num and (usage_num / req_num * 100) < underuse_pct:
                 # Infrautilización severa (tiene prioridad sobre "bajo request")
                 req_color = cls.BLUE
@@ -99,8 +105,13 @@ class ResourceColorizer:
                 # Uso por debajo del request
                 req_color = cls.PURPLE
 
-            # Gran diferencia entre request y limit
-            if req_num and lim_num and (lim_num / req_num * 100) > diff_pct:
+            # Gran diferencia entre request y limit (sin tapar exceso de límite en rojo)
+            if (
+                req_num
+                and lim_num
+                and lim_color != cls.RED
+                and (lim_num / req_num * 100) > diff_pct
+            ):
                 lim_color = cls.PURPLE
 
         return usage_color, req_color, lim_color
@@ -252,32 +263,6 @@ class ResourceColorizer:
         return f"{ResourceColorizer.WHITE}{name}{ResourceColorizer.RESET}"
 
     @staticmethod
-    def parse_resource_value(value):
-        """
-        Convierte valores de recursos a milicores/mebibytes numéricos
-        Retorna None para valores inválidos
-
-        Se mantiene por compatibilidad. Para comparaciones exactas use
-        KRCAUtils.parse_cpu_to_millicores / KRCAUtils.parse_memory_to_mib.
-        """
-        if value == "<none>" or value == "-":
-            return None
-
-        try:
-            if value.endswith('m'):
-                return float(value[:-1])
-            elif value.endswith('Mi'):
-                return float(value[:-2])
-            elif value.endswith('Gi'):
-                return float(value[:-2]) * 1024
-            else:
-                return float(value) * 1000 if '.' in value else float(value)
-        except ValueError:
-            return None
-
-    @staticmethod
     def strip_colors(text):
         """Elimina códigos ANSI del texto"""
-        import re
-        ansi_escape = re.compile(r'\x1b\[[0-9;]*m')
-        return ansi_escape.sub('', text)
+        return _ANSI_ESCAPE_RE.sub('', text)

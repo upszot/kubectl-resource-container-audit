@@ -335,7 +335,7 @@ prepare_venv() {
 
 install_dependencies() {
     if [ "$INSTALL_DEPS" -eq 0 ]; then
-        warn "Dependencias Python no instaladas. Asegurate de tener tabulate y kubernetes disponibles."
+        warn "Dependencias Python no instaladas. Asegurate de tener tabulate disponible."
         return 0
     fi
 
@@ -576,7 +576,7 @@ verify_install() {
         if [ "$INSTALL_DEPS" -eq 1 ]; then
             die "No se pudo importar krca con $(resolve_python)"
         fi
-        warn "No se pudo importar krca; revisá tabulate/kubernetes"
+        warn "No se pudo importar krca; revisá tabulate"
     else
         case "$python_file" in
             "$INSTALL_DIR"/*) ;;

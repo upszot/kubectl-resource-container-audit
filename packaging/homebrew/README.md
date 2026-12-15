@@ -45,11 +45,9 @@ crezca se puede proponer la fórmula a `homebrew-core`.
 
 5. Commit y push al repo del tap.
 
-> **Nota sobre dependencias**: la fórmula fija `kubernetes` 36.x. A partir de
-> `kubernetes` 37 se incorpora `pydantic`, cuyo `pydantic-core` requiere
-> Rust/maturin y complica el build desde sdist en Homebrew. KRCA sólo requiere
-> `kubernetes>=24.2.0`, así que 36.x es suficiente. Si se actualiza esa versión,
-> verificá primero `brew install --build-from-source`.
+> **Nota sobre dependencias**: KRCA sólo depende de `tabulate` (la interacción
+> con Kubernetes se realiza mediante el binario `kubectl`), por lo que la
+> fórmula no requiere dependencias nativas adicionales.
 
 ## Crear el tap por primera vez
 

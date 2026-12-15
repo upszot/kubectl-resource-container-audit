@@ -39,7 +39,6 @@ classifiers = [
 ]
 dependencies = [
     "tabulate>=0.8.0",
-    "kubernetes>=24.2.0",
 ]
 
 [project.optional-dependencies]

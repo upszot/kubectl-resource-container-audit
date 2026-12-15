@@ -1,5 +1,33 @@
 # Changelog
 
+## Version 6.1.6
+- [X] FIX:
+  - **Colorización de umbrales (`krca/colorizer.py`)**: corregido el orden de evaluación
+    en `_color_resource()` para que `--danger-pct` y `--warning-pct` se evalúen antes del
+    rango verde (`request <= uso <= limit`), evitando mostrar en verde contenedores con
+    uso crítico. Además, `--diff-pct` ya no sobrescribe el color rojo de `limit` cuando el
+    consumo supera el límite.
+  - **Validación de wheel en CI (`.github/workflows/release.yml`)**: corregida la
+    condición invertida (`if n not in names`) al verificar que `styles.css`, `resize.css`
+    y `resize.js` estén incluidos en el paquete construido.
+  - Corregido el typo de licencia en `krca/__init__.py` (`GLP3.0` → `GPL-3.0-or-later`).
+- [X] Removed:
+  - Eliminada la dependencia Python sin uso `kubernetes` (y la línea obsoleta de
+    `dataclasses`) de `pyproject.toml`, `requirements.txt` y la fórmula de Homebrew
+    (`packaging/homebrew/Formula/krca.rb`), dejando únicamente `tabulate`.
+  - Eliminado `krca/models.py` (modelos de datos no utilizados) y sus exportaciones en
+    `krca/__init__.py`.
+  - Eliminados métodos, funciones e imports sin uso (`_init_package`,
+    `calculate_percentage_diff`, `parse_resource_value` duplicados en `utils.py` y
+    `colorizer.py`, `human_readable_size`, `get_resource_difference`,
+    `KubectlClient.check_connection`, bloque de autodetección redundante en
+    `PrometheusClient.resolve`, import `tabulate` en `exporter.py` y `Union` en
+    `kubectl.py`).
+- [X] Changed:
+  - Precompilada la expresión regular ANSI en `ResourceColorizer.strip_colors()`.
+  - Actualizados `install.sh`, `README.md` y `packaging/homebrew/README.md` para reflejar
+    la estructura limpia y la dependencia única `tabulate`.
+
 ## Version 6.1.5
 - [X] Added:
   - Nueva columna histórica `MEM_P95` (percentil 95 de memoria RAM, en MiB),

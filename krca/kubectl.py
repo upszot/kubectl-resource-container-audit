@@ -3,7 +3,7 @@
 
 import json
 import subprocess
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Optional, Tuple
 
 class KubectlError(Exception):
     """Excepción personalizada para errores de kubectl"""
@@ -225,17 +225,3 @@ class KubectlClient:
             })
         
         return containers
-
-    @staticmethod
-    def check_connection() -> bool:
-        """
-        Verifica la conexión con el cluster Kubernetes
-        
-        Returns:
-            True si la conexión es exitosa, False en caso contrario
-        """
-        try:
-            KubectlClient.execute("kubectl cluster-info")
-            return True
-        except KubectlError:
-            return False

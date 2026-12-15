@@ -4,7 +4,6 @@
 import os
 import tempfile
 import subprocess
-from tabulate import tabulate
 from .colorizer import ResourceColorizer
 
 class Exporter:

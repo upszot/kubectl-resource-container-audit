@@ -81,9 +81,9 @@ El instalador:
 ### Opciones del instalador
 
 ```bash
-# Instalar la rama actual (v6.1.2)
-curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/v6.1.2/install.sh \
-  | sudo bash -s -- --branch v6.1.2
+# Instalar la rama actual (v6.1.6)
+curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/v6.1.6/install.sh \
+  | sudo bash -s -- --branch v6.1.6
 
 # Instalar otra rama, tag o commit específico
 curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/master/install.sh \
@@ -161,20 +161,6 @@ Si se usa con `-o wide`, muestra además `STATUS`, `RESTARTS`, `SAMPLES`, `NODE_
 ```sh
 # Histórico sobre la tabla base (CPU/MEM + promedios y picos) -
 # muestra STATUS y RESTARTS junto con columnas históricas
-kubectl krca -n production --history
-
-# Histórico con todas las columnas (incluye STATUS, RESTARTS, SAMPLES y NODE)
-kubectl krca -n production -o wide --history
-
-# Últimos 7 días en todos los namespaces
-kubectl krca -A --history --history-window 7d
-
-# Exportar el análisis semanal a HTML
-kubectl krca -A -o wide --history --history-window 7d --output-file audit.html
-```
-
-```sh
-# Histórico sobre la tabla base (CPU/MEM + promedios y picos)
 kubectl krca -n production --history
 
 # Histórico con todas las columnas (incluye STATUS, RESTARTS, SAMPLES y NODE)
@@ -323,8 +309,7 @@ kubectl-resource-container-audit/
 │   ├── prometheus.py           # Cliente de Prometheus vía proxy del API server
 │   ├── history.py              # Análisis histórico (avg/p95/max por contenedor)
 │   ├── exporter.py             # Exportación (HTML/PDF/otros formatos)
-│   ├── utils.py                # Funciones auxiliares
-│   └── models.py               # Modelos de datos (si usas clases)
+│   └── utils.py                # Funciones auxiliares
 │
 ├── scripts/                    # Scripts ejecutables
 │   └── krca                    # Punto de entrada para desarrollo (delega en krca.__main__)

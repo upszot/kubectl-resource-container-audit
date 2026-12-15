@@ -56,7 +56,7 @@ jobs:
           wheel = glob.glob("dist/*.whl")[0]
           names = zipfile.ZipFile(wheel).namelist()
           required = ["krca/styles.css", "krca/resize.css", "krca/resize.js"]
-          missing = [n for n in required if n in names]
+          missing = [n for n in required if n not in names]
           if missing:
               raise SystemExit(f"Faltan archivos en el wheel: {missing}")
           print(f"Wheel OK: {wheel}")
