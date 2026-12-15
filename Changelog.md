@@ -1,5 +1,29 @@
 # Changelog
 
+## Version 6.1.9
+- [X] Added:
+  - **Suite de tests automatizados (`tests/`)**: pruebas unitarias con `unittest`
+    (sin dependencias externas; ejecutables con `python3 -m unittest discover -s tests -v`)
+    cubriendo `utils`, `colorizer`, `kubectl`, `prometheus`, `history`, `exporter`,
+    `cli` y `__main__`.
+  - **Workflow de CI (`.github/workflows/ci.yml`)**: ejecuta los tests en matriz
+    Python `3.12`, `3.13` y `3.14`, valida sintaxis de scripts shell y verifica la
+    construcción e instalación del wheel en cada push y Pull Request hacia `master`.
+- [X] Changed & FIX:
+  - **Release automático al mergear a `master` (`.github/workflows/release.yml`)**:
+    - Se dispara al hacer `push` en `master` (cuando `VERSION` no tiene tag todavía),
+      al pushear un tag `v*` o manualmente vía `workflow_dispatch`.
+    - Corre la suite de tests antes de empaquetar y publicar en PyPI.
+    - Crea automáticamente el tag `v<VERSION>` y el **GitHub Release** con las notas
+      extraídas de `Changelog.md`.
+    - Corrige el job `update-homebrew`: ahora espera a `publish`, consulta la API de
+      PyPI para obtener la URL y el `sha256` reales del `sdist`, usa la plantilla
+      actualizada de `packaging/homebrew/Formula/krca.rb` (solo `tabulate`) y hace
+      commit/push limpio en `upszot/homebrew-krca` mediante `secrets.HOMEBREW_TAP_TOKEN`
+      (con aviso no bloqueante si el secret aún no fue configurado).
+  - Documentada la configuración de PyPI Trusted Publishing y `HOMEBREW_TAP_TOKEN` en
+    `packaging/homebrew/README.md`, y ejecución de tests en `README.md`.
+
 ## Version 6.1.8
 - [X] Security & FIX:
   - **Exportación HTML/PDF segura y estructurada (`krca/exporter.py`, `krca/core.py`)**:

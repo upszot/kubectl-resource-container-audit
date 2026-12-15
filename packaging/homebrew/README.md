@@ -17,7 +17,35 @@ crezca se puede proponer la fórmula a `homebrew-core`.
 
 ## Publicar una nueva versión
 
-1. Publicar el `sdist` en PyPI (el workflow de release lo hace al crear un tag).
+### Forma automática (recomendada — GitHub Actions)
+
+Al mergear un Pull Request a `master` con un número nuevo en [`VERSION`](../../VERSION),
+el workflow `.github/workflows/release.yml` ejecuta todo automáticamente:
+
+1. Corre los tests y construye `sdist`/`wheel`.
+2. Publica el paquete en **PyPI** (mediante Trusted Publishing).
+3. Crea el tag `v<VERSION>` y el **GitHub Release** con las notas del `Changelog.md`.
+4. Consulta la API de PyPI para obtener la URL y el `sha256` reales del `sdist` y
+   actualiza `Formula/krca.rb` en `upszot/homebrew-krca`.
+
+#### Configuración única requerida
+
+1. **PyPI Trusted Publishing**:
+   - En [pypi.org](https://pypi.org/manage/account/publishing/) (o *Manage → Publishing* del proyecto `krca`), agregá un publisher de GitHub Actions con:
+     - Owner: `upszot`
+     - Repository: `kubectl-resource-container-audit`
+     - Workflow name: `release.yml`
+     - Environment name: `pypi`
+   - En GitHub (*Settings → Environments*), asegurá que exista el environment llamado `pypi`.
+2. **Secret `HOMEBREW_TAP_TOKEN` (para push a `upszot/homebrew-krca`)**:
+   - En GitHub (*Settings → Developer settings → Personal access tokens → Fine-grained tokens*), generá un token con:
+     - **Repository access**: *Only select repositories* → `upszot/homebrew-krca`
+     - **Repository permissions**: `Contents` → *Read and write*
+   - En `upszot/kubectl-resource-container-audit` (*Settings → Secrets and variables → Actions → New repository secret*), creá el secret llamado **`HOMEBREW_TAP_TOKEN`** con ese valor.
+
+### Forma manual (fallback)
+
+1. Publicar el `sdist` en PyPI (el workflow de release lo hace al mergear a `master` o crear un tag).
 2. Obtener la URL y el `sha256` del `sdist`:
 
    ```bash

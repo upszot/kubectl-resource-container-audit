@@ -81,9 +81,9 @@ El instalador:
 ### Opciones del instalador
 
 ```bash
-# Instalar la rama actual (v6.1.8)
-curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/v6.1.8/install.sh \
-  | sudo bash -s -- --branch v6.1.8
+# Instalar la rama actual (v6.1.9)
+curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/v6.1.9/install.sh \
+  | sudo bash -s -- --branch v6.1.9
 
 # Instalar otra rama, tag o commit específico
 curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/master/install.sh \
@@ -315,6 +315,13 @@ kubectl-resource-container-audit/
 │   └── krca                    # Punto de entrada para desarrollo (delega en krca.__main__)
 │   └── krca-wrapper.sh         # Wrapper bash para instalación
 │
+├── tests/                      # Suite de tests unitarios (unittest)
+│   ├── test_utils.py
+│   ├── test_colorizer.py
+│   ├── test_kubectl.py
+│   ├── test_prometheus_history.py
+│   └── test_exporter_cli.py
+│
 ├── packaging/                  # Archivos de distribución
 │   └── homebrew/               # Fórmula y recursos del tap de Homebrew
 │
@@ -325,6 +332,12 @@ kubectl-resource-container-audit/
 │   └── test.txt
 │
 └── requirements.txt            # Dependencias
+```
+
+### Tests locales
+
+```bash
+python3 -m unittest discover -s tests -v
 ```
 
 ---

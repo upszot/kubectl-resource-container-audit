@@ -45,6 +45,7 @@ dependencies = [
 dev = [
     "build>=1.2",
     "twine>=5",
+    "pytest>=8",
 ]
 
 [project.scripts]
@@ -68,6 +69,7 @@ packages = ["krca"]
 [tool.hatch.build.targets.sdist]
 include = [
     "/krca",
+    "/tests",
     "/scripts",
     "/packaging",
     "/VERSION",
