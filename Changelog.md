@@ -1,5 +1,38 @@
 # Changelog
 
+## Version 6.1.7
+- [X] Security & FIX:
+  - **Ejecución segura de `kubectl` (`krca/kubectl.py`)**: `KubectlClient.execute()`
+    ahora ejecuta comandos como lista de argumentos con `shell=False`, timeout
+    configurable (`60s`) y mensajes claros ante `FileNotFoundError` o `TimeoutExpired`,
+    eliminando el riesgo de inyección de comandos.
+  - **Métricas multi-namespace (`-A`)**: `KubectlClient.get_metrics()` ahora indexa por
+    `(namespace, pod)` en lugar de solo `pod`, evitando colisiones cuando dos namespaces
+    tienen pods con el mismo nombre (p. ej. StatefulSets).
+  - **Estado y reinicios por contenedor (`krca/kubectl.py`, `krca/core.py`)**: nuevo
+    `KubectlClient.get_container_status()` para reportar el estado y `restartCount`
+    individual de cada contenedor en pods multi-contenedor, con fallback a `status.phase`
+    para pods sin `containerStatuses` (ej. `Pending`).
+  - **Crash con `-o custom-columns=...,SAMPLES`**: corregida la detección de
+    `include_history` en `KRCAnalyzer` para incluir `SAMPLES` (evitando `IndexError`) y
+    ampliada la comprobación `has_history` a todas las columnas históricas (`row[13:19]`).
+  - **Unidades de memoria**: unificada la validación/normalización en
+    `krca.utils.normalize_memory_usage()` soportando todas las unidades estándar de
+    Kubernetes (`Ki/Mi/Gi/Ti/Pi/Ei`, `k/K/M/G/T/P/E`, bytes).
+  - **Soporte HTTPS/HTTP en Prometheus (`krca/prometheus.py`)**: detección automática
+    del esquema según nombre/puerto del servicio (p. ej. OpenShift `thanos-querier:9091`
+    y `prometheus-k8s:9091`) con fallback automático entre `https:` y `http:`.
+  - **Escape seguro de labels PromQL**: añadido `escape_promql_label()` al construir
+    selectores de namespace en `HistoryAnalyzer`.
+- [X] Performance:
+  - Eliminado el problema N+1 de `get_current_namespace()` en `get_metrics()` y
+    `KRCAnalyzer`: el namespace efectivo se resuelve una sola vez por ejecución.
+  - `HistoryAnalyzer` ahora filtra en Prometheus por el namespace efectivo del contexto
+    cuando se ejecuta `--history` sin `-n` ni `-A`, evitando descargar series de todo el
+    cluster.
+  - Paralelización con `ThreadPoolExecutor` de `get_pods` + `get_metrics` y de las
+    consultas históricas de CPU + memoria a Prometheus.
+
 ## Version 6.1.6
 - [X] FIX:
   - **Colorización de umbrales (`krca/colorizer.py`)**: corregido el orden de evaluación

@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 # krca/core.py - Módulo principal completo
 
+from concurrent.futures import ThreadPoolExecutor
 from tabulate import tabulate
 import sys
 import traceback
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
+from .cli import HISTORICAL_COLUMNS
 from .kubectl import KubectlClient
 from .colorizer import ResourceColorizer
 from .exporter import Exporter
 from .history import HistoryAnalyzer
 from .prometheus import PrometheusError
+from .utils import normalize_memory_usage
 
 
 class KRCAnalyzer:
@@ -42,7 +45,7 @@ class KRCAnalyzer:
         self.headers = self._determine_headers()
         if self.custom_columns:
             self.include_history = self.history_requested and any(
-                header in ResourceColorizer.HISTORICAL_COLUMNS
+                header in HISTORICAL_COLUMNS
                 for header in self.headers
             )
 
@@ -111,25 +114,18 @@ class KRCAnalyzer:
         pod_name = pod["metadata"]["name"]
         namespace = pod["metadata"]["namespace"]
 
-        status, restarts = KubectlClient.get_pod_status(pod)
         node_ip, node_name = KubectlClient.get_node_info(pod)
         containers = KubectlClient.get_container_resources(pod)
-        pod_metrics = metrics.get(pod_name, {})
+        pod_metrics = metrics.get((namespace, pod_name), {})
 
         for container in containers:
             container_name = container["name"]
+            status, restarts = KubectlClient.get_container_status(pod, container_name)
             container_metrics = pod_metrics.get(container_name, {})
 
             # Obtener métricas con validación
             cpu_usage = container_metrics.get("cpu", "-")
-            memory_usage = container_metrics.get("memory", "-")
-
-            # Asegurar que memory tenga unidades válidas
-            if memory_usage != "-" and not any(x in memory_usage for x in ['Ki', 'Mi', 'Gi']):
-                if memory_usage.isdigit():
-                    memory_usage = f"{memory_usage}Mi"
-                else:
-                    memory_usage = "-"
+            memory_usage = normalize_memory_usage(container_metrics.get("memory", "-"))
 
             row = [
                 namespace,
@@ -185,8 +181,8 @@ class KRCAnalyzer:
         }
 
         # Columnas históricas (si están presentes en la fila)
-        has_history = len(row) >= len(self.COLUMN_ORDER) and (
-            row[13] != '-' or row[15] != '-' or row[17] != '-'
+        has_history = len(row) >= len(self.COLUMN_ORDER) and any(
+            value != '-' for value in row[13:19]
         )
 
         if has_history:
@@ -236,13 +232,17 @@ class KRCAnalyzer:
     # ------------------------------------------------------------------
     # Histórico
     # ------------------------------------------------------------------
-    def _collect_history(self, pods: List[Dict]) -> Dict[Any, Dict[str, Dict]]:
+    def _collect_history(
+        self,
+        pods: List[Dict],
+        namespace: Optional[str] = None,
+    ) -> Dict[Any, Dict[str, Dict]]:
         """
         Obtiene las métricas históricas desde Prometheus. Si algo falla,
         se informa por stderr y se continúa con la tabla live.
         """
         try:
-            return HistoryAnalyzer(self.args).collect(pods)
+            return HistoryAnalyzer(self.args, namespace=namespace).collect(pods)
         except PrometheusError as e:
             message = f"Advertencia: no se pudo obtener el histórico de Prometheus: {e}"
             print(ResourceColorizer.yellow(message) if self.use_color else message,
@@ -264,12 +264,29 @@ class KRCAnalyzer:
     def analyze(self) -> int:
         """Ejecuta el análisis completo y muestra los resultados"""
         try:
-            pods = KubectlClient.get_pods(self.args.namespace, self.args.all_namespaces)
-            metrics = KubectlClient.get_metrics(self.args.namespace, self.args.all_namespaces)
+            effective_namespace = (
+                None
+                if self.args.all_namespaces
+                else (self.args.namespace or KubectlClient.get_current_namespace())
+            )
+
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                pods_future = executor.submit(
+                    KubectlClient.get_pods,
+                    effective_namespace,
+                    self.args.all_namespaces,
+                )
+                metrics_future = executor.submit(
+                    KubectlClient.get_metrics,
+                    effective_namespace,
+                    self.args.all_namespaces,
+                )
+                pods = pods_future.result()
+                metrics = metrics_future.result()
 
             history_data = {}
             if self.include_history:
-                history_data = self._collect_history(pods["items"])
+                history_data = self._collect_history(pods["items"], effective_namespace)
 
             all_data = []
             for pod in pods["items"]:

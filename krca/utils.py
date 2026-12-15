@@ -144,23 +144,56 @@ def parse_memory_to_mib(value) -> Optional[float]:
         'Gi': 1024.0,
         'Ti': 1024.0 * 1024,
         'Pi': 1024.0 * 1024 * 1024,
+        'Ei': 1024.0 * 1024 * 1024 * 1024,
+        'k': 1000.0 / (1024 * 1024),
         'K': 1000.0 / (1024 * 1024),
         'M': 1000000.0 / (1024 * 1024),
         'G': 1000000000.0 / (1024 * 1024),
         'T': 1000000000000.0 / (1024 * 1024),
         'P': 1000000000000000.0 / (1024 * 1024),
+        'E': 1000000000000000000.0 / (1024 * 1024),
     }
 
     try:
-        for suffix in ('Ki', 'Mi', 'Gi', 'Ti', 'Pi'):
+        for suffix in ('Ki', 'Mi', 'Gi', 'Ti', 'Pi', 'Ei'):
             if text.endswith(suffix):
                 return float(text[:-2]) * suffixes[suffix]
-        if text[-1] in 'KMGTP':
+        if text[-1] in 'kKMGTPE':
             return float(text[:-1]) * suffixes[text[-1]]
         # Sin sufijo: bytes
         return float(text) / (1024 * 1024)
     except (ValueError, KeyError):
         return None
+
+
+def normalize_memory_usage(value: Optional[str]) -> str:
+    """
+    Valida y normaliza un valor de memoria devuelto por kubectl top.
+
+    Acepta cualquier unidad estándar de Kubernetes (Ki/Mi/Gi/Ti/Pi/Ei,
+    k/K/M/G/T/P/E, notación científica). Si es un entero sin unidad,
+    asume MiB por compatibilidad. Devuelve '-' ante valores inválidos.
+    """
+    if value is None:
+        return "-"
+    text = str(value).strip()
+    if text in ('', '-', '<none>', 'None'):
+        return "-"
+    if text.isdigit():
+        return f"{text}Mi"
+    if parse_memory_to_mib(text) is not None:
+        return text
+    return "-"
+
+
+def escape_promql_label(value: str) -> str:
+    """Escapa un valor de label para interpolarlo de forma segura en PromQL."""
+    return (
+        str(value)
+        .replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+    )
 
 
 class KRCAUtils:
@@ -179,9 +212,11 @@ class KRCAUtils:
             0 < diff_pct <= 1000
         )
 
-    # Helpers para el análisis histórico (Prometheus)
+    # Helpers para el análisis histórico (Prometheus) y recursos
     parse_duration = staticmethod(parse_duration)
     format_duration = staticmethod(format_duration)
     nice_step = staticmethod(nice_step)
     parse_cpu_to_millicores = staticmethod(parse_cpu_to_millicores)
     parse_memory_to_mib = staticmethod(parse_memory_to_mib)
+    normalize_memory_usage = staticmethod(normalize_memory_usage)
+    escape_promql_label = staticmethod(escape_promql_label)
