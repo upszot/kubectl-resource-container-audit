@@ -2,8 +2,9 @@
 # krca/cli.py - Módulo para manejo de línea de comandos
 
 import argparse
+import sys
 from . import __version__
-from .utils import parse_duration
+from .utils import KRCAUtils, parse_duration
 
 # Valores por defecto para los umbrales
 DEFAULT_WARNING_PCT = 60
@@ -17,7 +18,7 @@ DEFAULT_PROMETHEUS_TIMEOUT = 60
 
 # Columnas históricas (requieren Prometheus)
 HISTORICAL_COLUMNS = [
-    'CPU_AVG', 'CPU_P95', 'CPU_MAX', 'MEM_AVG', 'MEM_MAX', 'SAMPLES'
+    'CPU_AVG', 'CPU_P95', 'CPU_MAX', 'MEM_AVG', 'MEM_P95', 'MEM_MAX', 'SAMPLES'
 ]
 
 # Columnas disponibles para custom-columns
@@ -129,7 +130,7 @@ def create_parser():
     history_group.add_argument(
         "--history",
         action="store_true",
-        help="Agregar columnas históricas calculadas desde Prometheus (con -o wide agrega además STATUS/SAMPLES/NODE)"
+        help="Agregar columnas históricas calculadas desde Prometheus (sin -o wide muestra STATUS/RESTARTS, con -o wide muestra STATUS/RESTARTS/SAMPLES/NODE)"
     )
     history_group.add_argument(
         "--history-window",
@@ -177,31 +178,57 @@ def parse_custom_columns(spec):
         if col in AVAILABLE_COLUMNS:
             valid_columns.append(col)
         else:
-            print(f"Advertencia: Columna '{col}' no reconocida. Columnas disponibles: {', '.join(AVAILABLE_COLUMNS)}")
-    
+            print(
+                f"Advertencia: Columna '{col}' no reconocida. "
+                f"Columnas disponibles: {', '.join(AVAILABLE_COLUMNS)}",
+                file=sys.stderr,
+            )
+
     return valid_columns if valid_columns else None
 
 def parse_args(argv=None):
     """Parse los argumentos de línea de comandos"""
     parser = create_parser()
-    
-    # Manejo especial para ejecución como plugin de kubectl
-    if argv and len(argv) > 1 and not argv[1].startswith('-'):
-        argv.insert(1, '--')
-    
     args = parser.parse_args(argv)
-    
-    # Validación adicional de argumentos
+
+    # Validación adicional de formato de salida
     if args.output:
         if args.output.lower() == 'wide':
             args.wide_output = True
             args.custom_columns = None
-        else:
+        elif args.output.startswith('custom-columns='):
             args.wide_output = False
             args.custom_columns = parse_custom_columns(args.output)
+            if not args.custom_columns:
+                parser.error(
+                    f"No se especificaron columnas válidas en '{args.output}'. "
+                    f"Columnas disponibles: {', '.join(AVAILABLE_COLUMNS)}"
+                )
+        else:
+            parser.error(
+                f"Formato de salida no soportado: '{args.output}'. "
+                "Use 'wide' o 'custom-columns=<columnas>'"
+            )
     else:
         args.wide_output = False
         args.custom_columns = None
+
+    # Validar umbrales
+    if not KRCAUtils.validate_thresholds(
+        args.warning_pct,
+        args.danger_pct,
+        args.diff_pct,
+        args.underuse_pct,
+    ):
+        parser.error(
+            "Umbrales inválidos: debe cumplirse "
+            "0 <= --underuse-pct < --warning-pct < --danger-pct <= 1000 "
+            "y 0 < --diff-pct <= 1000"
+        )
+
+    # Validar timeout de Prometheus
+    if args.prometheus_timeout <= 0:
+        parser.error("--prometheus-timeout debe ser un entero positivo")
 
     # Validar duraciones del modo histórico
     try:
@@ -252,7 +279,7 @@ Umbrales configurables:
   --underuse-pct PCT    Porcentaje de infrautilización (default: {DEFAULT_UNDERUSE_PCT}%)
 
 Análisis histórico (Prometheus):
-  --history             Agregar columnas históricas (con -o wide: STATUS, SAMPLES, NODE)
+  --history             Agregar columnas históricas (sin -o wide: STATUS/RESTARTS; con -o wide: STATUS/RESTARTS/SAMPLES/NODE)
   --history-window DUR  Ventana de análisis (default: 7d; ej: 90m, 12h, 7d)
   --history-step DUR    Paso de muestreo (default: 5m)
   --prometheus-namespace NS
@@ -267,3 +294,4 @@ Columnas disponibles para custom-columns:
 """
     print(help_text)
     return 0
+

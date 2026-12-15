@@ -1,5 +1,145 @@
 # Changelog
 
+## Version 6.1.9
+- [X] Added:
+  - **Suite de tests automatizados (`tests/`)**: pruebas unitarias con `unittest`
+    (sin dependencias externas; ejecutables con `python3 -m unittest discover -s tests -v`)
+    cubriendo `utils`, `colorizer`, `kubectl`, `prometheus`, `history`, `exporter`,
+    `cli` y `__main__`.
+  - **Workflow de CI (`.github/workflows/ci.yml`)**: ejecuta los tests en matriz
+    Python `3.12`, `3.13` y `3.14`, valida sintaxis de scripts shell y verifica la
+    construcción e instalación del wheel en cada push y Pull Request hacia `master`.
+- [X] Changed & FIX:
+  - **Release automático al mergear a `master` (`.github/workflows/release.yml`)**:
+    - Se dispara al hacer `push` en `master` (cuando `VERSION` no tiene tag todavía),
+      al pushear un tag `v*` o manualmente vía `workflow_dispatch`.
+    - Corre la suite de tests antes de empaquetar y publicar en PyPI.
+    - Crea automáticamente el tag `v<VERSION>` y el **GitHub Release** con las notas
+      extraídas de `Changelog.md`.
+    - Corrige el job `update-homebrew`: ahora espera a `publish`, consulta la API de
+      PyPI para obtener la URL y el `sha256` reales del `sdist`, usa la plantilla
+      actualizada de `packaging/homebrew/Formula/krca.rb` (solo `tabulate`) y hace
+      commit/push limpio en `upszot/homebrew-krca` mediante `secrets.HOMEBREW_TAP_TOKEN`
+      (con aviso no bloqueante si el secret aún no fue configurado).
+  - Documentada la configuración de PyPI Trusted Publishing y `HOMEBREW_TAP_TOKEN` en
+    `packaging/homebrew/README.md`, y ejecución de tests en `README.md`.
+
+## Version 6.1.8
+- [X] Security & FIX:
+  - **Exportación HTML/PDF segura y estructurada (`krca/exporter.py`, `krca/core.py`)**:
+    - `Exporter.export()` recibe ahora `headers`, `rows` y `show_index` directamente
+      desde `KRCAnalyzer`, evitando re-parsear texto tabulado y corrigiendo el desfase
+      de columnas con `--number` o valores con espacios.
+    - Nuevo conversor `_ansi_to_html()` con escape HTML (`html.escape()`): los valores
+      `<none>` vuelven a mostrarse correctamente en HTML/PDF y se previene XSS.
+    - Corregido el cierre balanceado de `<span>` en códigos ANSI (`\033[0m`) y añadido
+      soporte para negrita (`\033[1m`).
+    - Los reportes PDF ya no incluyen grips ni JavaScript de redimensionamiento, y la
+      regla `@page` se genera dinámicamente (`portrait` / `landscape`) según
+      `--landscape` en lugar de quedar fija en `styles.css`.
+  - **Fix JS en `krca/resize.js`**: corregido `querySelector` → `querySelectorAll`
+    sobre la primera fila de datos (evitaba `TypeError: firstRowCells.forEach is not a function`).
+  - **Errores y códigos de salida**:
+    - Sobrescribir un archivo existente sin `--force` ahora lanza `FileExistsError` y
+      devuelve código de salida `1` (en lugar de `0`).
+    - Los errores fatales y advertencias de columnas se imprimen por `stderr` (sin
+      mensajes duplicados) y respetan `--no-color`.
+  - **CLI (`krca/cli.py`, `krca/__main__.py`)**:
+    - Eliminada la mutación `argv.insert(1, '--')` en `parse_args()` que rompía la
+      invocación programática con `-n <namespace>`.
+    - Validación estricta de `-o/--output`, umbrales (`--warning-pct`, `--danger-pct`,
+      `--diff-pct`, `--underuse-pct`) mediante `KRCAUtils.validate_thresholds()`, y
+      `--prometheus-timeout > 0`.
+    - Corregido el typo `"Umbles configurables:"` → `"Umbrales configurables:"` en la
+      ayuda.
+    - `__main__.main(argv)` ya no muta `sys.argv`.
+- [X] Changed:
+  - Respetada la variable de entorno `NO_COLOR` para desactivar salida coloreada en
+    terminal/texto (manteniendo colores en pipes por defecto y en reportes HTML/PDF
+    salvo `--no-color`).
+  - Exportación `.txt` con `encoding='utf-8'` explícito.
+
+## Version 6.1.7
+- [X] Security & FIX:
+  - **Ejecución segura de `kubectl` (`krca/kubectl.py`)**: `KubectlClient.execute()`
+    ahora ejecuta comandos como lista de argumentos con `shell=False`, timeout
+    configurable (`60s`) y mensajes claros ante `FileNotFoundError` o `TimeoutExpired`,
+    eliminando el riesgo de inyección de comandos.
+  - **Métricas multi-namespace (`-A`)**: `KubectlClient.get_metrics()` ahora indexa por
+    `(namespace, pod)` en lugar de solo `pod`, evitando colisiones cuando dos namespaces
+    tienen pods con el mismo nombre (p. ej. StatefulSets).
+  - **Estado y reinicios por contenedor (`krca/kubectl.py`, `krca/core.py`)**: nuevo
+    `KubectlClient.get_container_status()` para reportar el estado y `restartCount`
+    individual de cada contenedor en pods multi-contenedor, con fallback a `status.phase`
+    para pods sin `containerStatuses` (ej. `Pending`).
+  - **Crash con `-o custom-columns=...,SAMPLES`**: corregida la detección de
+    `include_history` en `KRCAnalyzer` para incluir `SAMPLES` (evitando `IndexError`) y
+    ampliada la comprobación `has_history` a todas las columnas históricas (`row[13:19]`).
+  - **Unidades de memoria**: unificada la validación/normalización en
+    `krca.utils.normalize_memory_usage()` soportando todas las unidades estándar de
+    Kubernetes (`Ki/Mi/Gi/Ti/Pi/Ei`, `k/K/M/G/T/P/E`, bytes).
+  - **Soporte HTTPS/HTTP en Prometheus (`krca/prometheus.py`)**: detección automática
+    del esquema según nombre/puerto del servicio (p. ej. OpenShift `thanos-querier:9091`
+    y `prometheus-k8s:9091`) con fallback automático entre `https:` y `http:`.
+  - **Escape seguro de labels PromQL**: añadido `escape_promql_label()` al construir
+    selectores de namespace en `HistoryAnalyzer`.
+- [X] Performance:
+  - Eliminado el problema N+1 de `get_current_namespace()` en `get_metrics()` y
+    `KRCAnalyzer`: el namespace efectivo se resuelve una sola vez por ejecución.
+  - `HistoryAnalyzer` ahora filtra en Prometheus por el namespace efectivo del contexto
+    cuando se ejecuta `--history` sin `-n` ni `-A`, evitando descargar series de todo el
+    cluster.
+  - Paralelización con `ThreadPoolExecutor` de `get_pods` + `get_metrics` y de las
+    consultas históricas de CPU + memoria a Prometheus.
+
+## Version 6.1.6
+- [X] FIX:
+  - **Colorización de umbrales (`krca/colorizer.py`)**: corregido el orden de evaluación
+    en `_color_resource()` para que `--danger-pct` y `--warning-pct` se evalúen antes del
+    rango verde (`request <= uso <= limit`), evitando mostrar en verde contenedores con
+    uso crítico. Además, `--diff-pct` ya no sobrescribe el color rojo de `limit` cuando el
+    consumo supera el límite.
+  - **Validación de wheel en CI (`.github/workflows/release.yml`)**: corregida la
+    condición invertida (`if n not in names`) al verificar que `styles.css`, `resize.css`
+    y `resize.js` estén incluidos en el paquete construido.
+  - Corregido el typo de licencia en `krca/__init__.py` (`GLP3.0` → `GPL-3.0-or-later`).
+- [X] Removed:
+  - Eliminada la dependencia Python sin uso `kubernetes` (y la línea obsoleta de
+    `dataclasses`) de `pyproject.toml`, `requirements.txt` y la fórmula de Homebrew
+    (`packaging/homebrew/Formula/krca.rb`), dejando únicamente `tabulate`.
+  - Eliminado `krca/models.py` (modelos de datos no utilizados) y sus exportaciones en
+    `krca/__init__.py`.
+  - Eliminados métodos, funciones e imports sin uso (`_init_package`,
+    `calculate_percentage_diff`, `parse_resource_value` duplicados en `utils.py` y
+    `colorizer.py`, `human_readable_size`, `get_resource_difference`,
+    `KubectlClient.check_connection`, bloque de autodetección redundante en
+    `PrometheusClient.resolve`, import `tabulate` en `exporter.py` y `Union` en
+    `kubectl.py`).
+- [X] Changed:
+  - Precompilada la expresión regular ANSI en `ResourceColorizer.strip_colors()`.
+  - Actualizados `install.sh`, `README.md` y `packaging/homebrew/README.md` para reflejar
+    la estructura limpia y la dependencia única `tabulate`.
+
+## Version 6.1.5
+- [X] Added:
+  - Nueva columna histórica `MEM_P95` (percentil 95 de memoria RAM, en MiB),
+    disponible con `--history` tanto en la vista simple como con `-o wide`.
+  - Orden de las columnas históricas: `CPU_AVG`, `CPU_P95`, `CPU_MAX`,
+    `MEM_AVG`, `MEM_P95`, `MEM_MAX`.
+- [X] FIX:
+  - `MEM_P95` se colorea con la misma regla de pico que el resto del histórico
+    y se acepta en `-o custom-columns`.
+  - Corregido el relleno de filas sin datos históricos, que descuadraba la
+    vista `-o wide`.
+
+## Version 6.1.4
+- [X] Added:
+  - `--history` ahora muestra columnas base + `STATUS` + `RESTARTS` + columnas históricas cuando se usa sin `-o wide`, en el orden: `NAMESPACE,POD,CONTAINER,CPU,REQ_CPU,LIM_CPU,MEMORY,REQ_MEM,LIM_MEM,STATUS,RESTARTS,CPU_AVG,CPU_P95,CPU_MAX,MEM_AVG,MEM_MAX`.
+  - `--history` con `-o wide` muestra todas las columnas incluyendo `SAMPLES, NODE_IP, NODE`.
+  - Se eliminó la necesidad de especificar `-o wide` al usar `--history`.
+- [X] Changed:
+  - El mensaje de ayuda de `--history` ahora refleja que funciona sin `-o wide` y muestra `STATUS/RESTARTS` en vista básica, o `STATUS/RESTARTS/SAMPLES/NODE` en vista wide.
+
 ## Version 6.1.3
 - [X] Changed:
   - `--history` ya no activa `-o wide`: agrega `CPU_AVG`, `CPU_P95`, `CPU_MAX`,

@@ -74,7 +74,7 @@ __version__ = _read_version()
 
 # Metadata del paquete
 __author__ = "upszot"
-__license__ = "GLP3.0"
+__license__ = "GPL-3.0-or-later"
 
 # Importaciones públicas (API del paquete)
 from .cli import parse_args, show_help
@@ -85,17 +85,6 @@ from .prometheus import PrometheusClient, PrometheusError
 from .history import HistoryAnalyzer
 from .exporter import Exporter
 from .utils import KRCAUtils
-from .models import (
-    ContainerResources,
-    ContainerMetrics,
-    PodStatus,
-    PodData,
-    ClusterStats,
-    Thresholds,
-    ExportConfig,
-    ColumnDefinition,
-    AnalysisResult
-)
 
 # Aliases para facilitar el acceso
 KRCA = analyze_resources
@@ -113,36 +102,17 @@ __all__ = [
     'HistoryAnalyzer',
     'Exporter',
     'KRCAUtils',
-    
-    # Modelos de datos
-    'ContainerResources',
-    'ContainerMetrics',
-    'PodStatus',
-    'PodData',
-    'ClusterStats',
-    'Thresholds',
-    'ExportConfig',
-    'ColumnDefinition',
-    'AnalysisResult',
-    
+
     # Utilidades
     'parse_args',
     'show_help',
-    
+
     # Excepciones
     'KubectlError',
     'PrometheusError',
-    
+
     # Metadata
     '__version__',
     '__author__',
     '__license__'
 ]
-
-# Inicialización opcional del paquete
-def _init_package():
-    """Inicialización del paquete (opcional)"""
-    # Podrías añadir verificaciones de configuración aquí
-    pass
-
-_init_package()

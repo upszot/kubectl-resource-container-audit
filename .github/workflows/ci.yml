@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Instalar dependencias
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+
+      - name: Ejecutar tests unitarios
+        run: python -m unittest discover -s tests -v
+
+      - name: Validar sintaxis de scripts shell
+        run: bash -n install.sh uninstall.sh scripts/krca-wrapper.sh
+
+  package:
+    name: Validación de empaquetado
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar herramientas de build
+        run: python -m pip install --upgrade build twine
+
+      - name: Construir sdist y wheel
+        run: python -m build
+
+      - name: Validar metadatos con twine
+        run: python -m twine check dist/*
+
+      - name: Verificar assets en el wheel
+        run: |
+          python - <<'PY'
+          import glob, zipfile
+          wheel = glob.glob("dist/*.whl")[0]
+          names = zipfile.ZipFile(wheel).namelist()
+          required = ["krca/styles.css", "krca/resize.css", "krca/resize.js"]
+          missing = [n for n in required if n not in names]
+          if missing:
+              raise SystemExit(f"Faltan archivos en el wheel: {missing}")
+          print(f"Wheel OK: {wheel}")
+          PY
+
+      - name: Probar instalación del wheel en entorno limpio
+        run: |
+          expected="$(tr -d '[:space:]' < VERSION)"
+          python -m venv /tmp/krca-ci-test
+          /tmp/krca-ci-test/bin/pip install --upgrade pip
+          /tmp/krca-ci-test/bin/pip install dist/*.whl
+          /tmp/krca-ci-test/bin/krca --version | grep -Fq "v${expected}"
+          /tmp/krca-ci-test/bin/kubectl-krca --version | grep -Fq "v${expected}"

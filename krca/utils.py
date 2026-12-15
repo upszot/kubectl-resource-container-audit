@@ -144,18 +144,21 @@ def parse_memory_to_mib(value) -> Optional[float]:
         'Gi': 1024.0,
         'Ti': 1024.0 * 1024,
         'Pi': 1024.0 * 1024 * 1024,
+        'Ei': 1024.0 * 1024 * 1024 * 1024,
+        'k': 1000.0 / (1024 * 1024),
         'K': 1000.0 / (1024 * 1024),
         'M': 1000000.0 / (1024 * 1024),
         'G': 1000000000.0 / (1024 * 1024),
         'T': 1000000000000.0 / (1024 * 1024),
         'P': 1000000000000000.0 / (1024 * 1024),
+        'E': 1000000000000000000.0 / (1024 * 1024),
     }
 
     try:
-        for suffix in ('Ki', 'Mi', 'Gi', 'Ti', 'Pi'):
+        for suffix in ('Ki', 'Mi', 'Gi', 'Ti', 'Pi', 'Ei'):
             if text.endswith(suffix):
                 return float(text[:-2]) * suffixes[suffix]
-        if text[-1] in 'KMGTP':
+        if text[-1] in 'kKMGTPE':
             return float(text[:-1]) * suffixes[text[-1]]
         # Sin sufijo: bytes
         return float(text) / (1024 * 1024)
@@ -163,54 +166,38 @@ def parse_memory_to_mib(value) -> Optional[float]:
         return None
 
 
-# Función independiente para compatibilidad
-def calculate_percentage_diff(current: Union[float, int], reference: Union[float, int]) -> float:
-    """Calcula diferencia porcentual entre valores (compatible con v4.0)"""
-    if reference == 0:
-        return 0.0
-    return ((current - reference) / reference) * 100
+def normalize_memory_usage(value: Optional[str]) -> str:
+    """
+    Valida y normaliza un valor de memoria devuelto por kubectl top.
+
+    Acepta cualquier unidad estándar de Kubernetes (Ki/Mi/Gi/Ti/Pi/Ei,
+    k/K/M/G/T/P/E, notación científica). Si es un entero sin unidad,
+    asume MiB por compatibilidad. Devuelve '-' ante valores inválidos.
+    """
+    if value is None:
+        return "-"
+    text = str(value).strip()
+    if text in ('', '-', '<none>', 'None'):
+        return "-"
+    if text.isdigit():
+        return f"{text}Mi"
+    if parse_memory_to_mib(text) is not None:
+        return text
+    return "-"
+
+
+def escape_promql_label(value: str) -> str:
+    """Escapa un valor de label para interpolarlo de forma segura en PromQL."""
+    return (
+        str(value)
+        .replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+    )
+
 
 class KRCAUtils:
-    """Clase con todas las utilidades necesarias para KRCA"""
-    
-    @staticmethod
-    def calculate_percentage_diff(current: Union[float, int], reference: Union[float, int]) -> float:
-        """Versión de clase que usa la función independiente"""
-        return calculate_percentage_diff(current, reference)
-
-    @staticmethod
-    def parse_resource_value(value: str) -> Optional[float]:
-        """
-        Convierte valores de recursos (CPU/memoria) a números.
-        Ejemplos: "100m" -> 0.1, "1Gi" -> 1024.0
-        """
-        if value in ("<none>", "-", ""):
-            return None
-            
-        try:
-            if value.endswith('m'):
-                return float(value[:-1])          # 500m -> 0.5
-            elif value.endswith('Ki'):
-                return float(value[:-2]) / 1024   # 1024Ki -> 1
-            elif value.endswith('Mi'):
-                return float(value[:-2])          # 512Mi -> 512
-            elif value.endswith('Gi'):
-                return float(value[:-2]) * 1024   # 2Gi -> 2048
-            elif value.endswith('Ti'):
-                return float(value[:-2]) * 1048576 # 1Ti -> 1048576
-            else:
-                return float(value)               # Valor directo
-        except (ValueError, TypeError):
-            return None
-
-    @staticmethod
-    def human_readable_size(size_bytes: float) -> str:
-        """Convierte bytes a formato legible (ej. 2048 -> '2.00 KiB')"""
-        for unit in ['B', 'KiB', 'MiB', 'GiB', 'TiB']:
-            if size_bytes < 1024.0:
-                return f"{size_bytes:.2f} {unit}"
-            size_bytes /= 1024.0
-        return f"{size_bytes:.2f} PiB"
+    """Clase con utilidades para KRCA"""
 
     @staticmethod
     def validate_thresholds(
@@ -225,19 +212,11 @@ class KRCAUtils:
             0 < diff_pct <= 1000
         )
 
-    @staticmethod
-    def get_resource_difference(
-        request: Optional[float],
-        limit: Optional[float]
-    ) -> Optional[float]:
-        """Calcula diferencia porcentual entre request y limit"""
-        if request is None or limit is None or request == 0:
-            return None
-        return ((limit - request) / request) * 100
-
-    # Helpers para el análisis histórico (Prometheus)
+    # Helpers para el análisis histórico (Prometheus) y recursos
     parse_duration = staticmethod(parse_duration)
     format_duration = staticmethod(format_duration)
     nice_step = staticmethod(nice_step)
     parse_cpu_to_millicores = staticmethod(parse_cpu_to_millicores)
     parse_memory_to_mib = staticmethod(parse_memory_to_mib)
+    normalize_memory_usage = staticmethod(normalize_memory_usage)
+    escape_promql_label = staticmethod(escape_promql_label)

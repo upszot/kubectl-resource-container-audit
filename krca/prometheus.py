@@ -25,6 +25,7 @@ class PrometheusClient:
 
     DEFAULT_TIMEOUT = 60
     CANDIDATE_PORTS = (9090, 9091)
+    HTTPS_PORTS = (9091, 443, 8443)
     NAME_HINTS = ('prometheus', 'thanos-querier')
     PREFERRED_NAMESPACES = ('monitoring', 'openshift-monitoring', 'prometheus', 'observability')
     # Roles con los que se consulta la API. THANOS/Prometheus exponen el mismo
@@ -44,7 +45,7 @@ class PrometheusClient:
         self.timeout = max(int(timeout or self.DEFAULT_TIMEOUT), 1)
         self.kubectl_bin = kubectl_bin or shutil.which('kubectl') or 'kubectl'
         self.debug = debug
-        self._target: Optional[Tuple[str, str, int]] = None
+        self._target: Optional[Tuple[str, str, int, str]] = None
 
     # ------------------------------------------------------------------
     # Utilidades internas
@@ -119,16 +120,24 @@ class PrometheusClient:
             raise PrometheusError("No se pudo interpretar la lista de servicios del cluster")
 
     @staticmethod
-    def _candidate_ports(service: Dict) -> List[int]:
-        ports = []
+    def _candidate_ports(service: Dict) -> List[Tuple[int, str]]:
+        """Devuelve pares (puerto, esquema_preferido) candidatos del servicio."""
+        ports: List[Tuple[int, str]] = []
+        seen = set()
         for port in service.get('spec', {}).get('ports', []) or []:
             number = port.get('port')
             name = (port.get('name') or '').lower()
-            if isinstance(number, int) and (
+            if isinstance(number, int) and number not in seen and (
                 number in PrometheusClient.CANDIDATE_PORTS
-                or name in ('web', 'http-web', 'http')
+                or name in ('web', 'http-web', 'http', 'https', 'web-https')
             ):
-                ports.append(number)
+                scheme = (
+                    'https'
+                    if ('https' in name or number in PrometheusClient.HTTPS_PORTS)
+                    else 'http'
+                )
+                ports.append((number, scheme))
+                seen.add(number)
         return ports
 
     def _score_candidate(self, service: Dict, port: int) -> int:
@@ -153,7 +162,7 @@ class PrometheusClient:
             score -= 100
         return score
 
-    def _explicit_service_candidates(self) -> List[Tuple[str, str, int]]:
+    def _explicit_service_candidates(self) -> List[Tuple[str, str, int, str]]:
         """Resuelve --prometheus-namespace/--prometheus-service a una lista de candidatos."""
         services = self._list_services()
         explicit_ns = self.namespace
@@ -176,15 +185,15 @@ class PrometheusClient:
             if not explicit_name and not any(hint in name.lower() for hint in self.NAME_HINTS):
                 continue
 
-            for port in self._candidate_ports(service):
+            for port, scheme in self._candidate_ports(service):
                 scored.append(
-                    (self._score_candidate(service, port), namespace, name, port)
+                    (self._score_candidate(service, port), namespace, name, port, scheme)
                 )
 
         scored.sort(key=lambda item: item[0], reverse=True)
-        return [(namespace, name, port) for _, namespace, name, port in scored]
+        return [(namespace, name, port, scheme) for _, namespace, name, port, scheme in scored]
 
-    def resolve(self) -> Tuple[str, str, int]:
+    def resolve(self) -> Tuple[str, str, int, str]:
         """Descubre (y cachea) el servicio de Prometheus a utilizar."""
         if self._target:
             return self._target
@@ -192,72 +201,32 @@ class PrometheusClient:
         candidates = self._explicit_service_candidates()
         if not candidates:
             if self.service:
-                # Usuario explicitó un servicio que no fue encontrado
+                ns_detail = f" en el namespace '{self.namespace}'" if self.namespace else ""
                 raise PrometheusError(
-                    f"No se encontró el servicio '{self.service}'"
-                    f" en el namespace {self.namespace if self.namespace else ''}"
+                    f"No se encontró el servicio '{self.service}'{ns_detail}"
                     " con un puerto 9090/9091.\n"
-                    " Verifique el nombre con: kubectl get svc -A | grep -i prometheus"
+                    "Verifique el nombre con: kubectl get svc -A | grep -i prometheus"
                 )
-            # Auto-detección: listar servicios y aplicar NAME_HINTS / PREFERRED_NAMESPACES
-            all_services = self._list_services()
-            name_hints = ['prometheus', 'thanos-querier']
-            ns_hints = ['monitoring', 'openshift-monitoring', 'prometheus', 'observability']
-            candidates = []
-            for svc in all_services:
-                metadata = svc.get('metadata', {})
-                name = metadata.get('name', '')
-                namespace = metadata.get('namespace', '')
-                if not any(hint in name.lower() for hint in name_hints):
-                    continue
-                if namespace in ns_hints:
-                    for port in self._candidate_ports(svc):
-                        score = 0
-                        if namespace in ns_hints:
-                            score += 50
-                        if port == 9090:
-                            score += 10
-                        candidates.append((score, namespace, name, port))
-            if not candidates:
-                # Fallback: buscar cualquier servicio con 'prometheus' en el nombre
-                for svc in all_services:
-                    metadata = svc.get('metadata', {})
-                    name = metadata.get('name', '')
-                    namespace = metadata.get('namespace', '')
-                    if 'prometheus' in name.lower():
-                        for port in self._candidate_ports(svc):
-                            candidates.append((0, namespace, name, port))
-            if not candidates:
-                raise PrometheusError(
-                    "No se encontró un servicio de Prometheus en el cluster.\n"
-                    "Verifique que kube-prometheus-stack (o Thanos Querier) esté desplegado "
-                    "o indique el servicio con --prometheus-namespace/--prometheus-service."
-                )
-            candidates.sort(key=lambda x: x[0], reverse=True)
-            _, namespace, name, port = candidates[0]
-            self._log(f"Auto-detectando Prometheus en {namespace}/{name}:{port}")
-            try:
-                self._verify(namespace, name, port)
-                self._target = (namespace, name, port)
-                self._log(f"Usando {namespace}/{name}:{port}")
-                return self._target
-            except PrometheusError:
-                # Si el auto-detect falló, lanzar error original
-                raise PrometheusError(
-                    "No se encontró un servicio de Prometheus en el cluster.\n"
-                    "Verifique que kube-prometheus-stack (o Thanos Querier) esté desplegado "
-                    "o indique el servicio con --prometheus-namespace/--prometheus-service."
-                )
+            raise PrometheusError(
+                "No se encontró un servicio de Prometheus en el cluster.\n"
+                "Verifique que kube-prometheus-stack (o Thanos Querier) esté desplegado "
+                "o indique el servicio con --prometheus-namespace/--prometheus-service."
+            )
         last_error = None
-        for namespace, name, port in candidates[:self.MAX_DISCOVERY_ATTEMPTS]:
-            self._log(f"Probando Prometheus en {namespace}/{name}:{port}")
-            try:
-                self._verify(namespace, name, port)
-                self._target = (namespace, name, port)
-                self._log(f"Usando {namespace}/{name}:{port}")
-                return self._target
-            except PrometheusError as e:
-                last_error = e
+        for namespace, name, port, preferred_scheme in candidates[:self.MAX_DISCOVERY_ATTEMPTS]:
+            alt_scheme = 'http' if preferred_scheme == 'https' else 'https'
+            for scheme in (preferred_scheme, alt_scheme):
+                self._log(f"Probando Prometheus en {scheme}://{namespace}/{name}:{port}")
+                try:
+                    self._verify(namespace, name, port, scheme=scheme)
+                    self._target = (namespace, name, port, scheme)
+                    self._log(f"Usando {scheme}://{namespace}/{name}:{port}")
+                    return self._target
+                except PrometheusError as e:
+                    last_error = e
+                    # Si es falta de permisos RBAC, cambiar de esquema no resuelve el problema
+                    if 'sin permisos' in str(e).lower():
+                        break
 
         # Si el usuario indicó un servicio explícito, el error debe ser explícito
         if self.service:
@@ -268,9 +237,9 @@ class PrometheusClient:
             f"Se encontraron servicios candidatos pero ninguno respondió: {last_error}"
         )
 
-    def _verify(self, namespace: str, service: str, port: int) -> None:
+    def _verify(self, namespace: str, service: str, port: int, scheme: str = 'http') -> None:
         """Comprueba que el endpoint responde consultando la versión/estado."""
-        path = self._proxy_path(namespace, service, port, '/api/v1/query')
+        path = self._proxy_path(namespace, service, port, '/api/v1/query', scheme=scheme)
         payload = self._get_json(
             f"{path}?{urllib.parse.urlencode({'query': '1'})}",
             timeout=min(self.timeout, 15),
@@ -279,25 +248,31 @@ class PrometheusClient:
             raise PrometheusError(f"Prometheus respondió con estado inesperado: {payload}")
 
     @staticmethod
-    def _proxy_path(namespace: str, service: str, port: int, api_path: str) -> str:
+    def _proxy_path(
+        namespace: str,
+        service: str,
+        port: int,
+        api_path: str,
+        scheme: str = 'http',
+    ) -> str:
         return (
             f"/api/v1/namespaces/{namespace}/services/"
-            f"http:{service}:{port}/proxy{api_path}"
+            f"{scheme}:{service}:{port}/proxy{api_path}"
         )
 
     @property
     def endpoint(self) -> str:
-        namespace, service, port = self.resolve()
-        return f"{namespace}/{service}:{port}"
+        namespace, service, port, scheme = self.resolve()
+        return f"{scheme}://{namespace}/{service}:{port}"
 
     # ------------------------------------------------------------------
     # API de consulta
     # ------------------------------------------------------------------
     def query(self, expr: str) -> List[Dict]:
         """Consulta instantánea."""
-        namespace, service, port = self.resolve()
+        namespace, service, port, scheme = self.resolve()
         params = {'query': expr, 'timeout': f"{self.timeout}s"}
-        path = self._proxy_path(namespace, service, port, '/api/v1/query')
+        path = self._proxy_path(namespace, service, port, '/api/v1/query', scheme=scheme)
         payload = self._get_json(f"{path}?{urllib.parse.urlencode(params)}")
         return self._extract_result(payload)
 
@@ -312,7 +287,7 @@ class PrometheusClient:
         Consulta de rango. Devuelve la lista de series tal cual la entrega
         Prometheus: [{'metric': {...}, 'values': [[ts, 'valor'], ...]}, ...]
         """
-        namespace, service, port = self.resolve()
+        namespace, service, port, scheme = self.resolve()
         params = {
             'query': expr,
             'start': f"{start:.3f}",
@@ -320,7 +295,7 @@ class PrometheusClient:
             'step': str(int(step)),
             'timeout': f"{self.timeout}s",
         }
-        path = self._proxy_path(namespace, service, port, '/api/v1/query_range')
+        path = self._proxy_path(namespace, service, port, '/api/v1/query_range', scheme=scheme)
         payload = self._get_json(f"{path}?{urllib.parse.urlencode(params)}")
         return self._extract_result(payload)
 

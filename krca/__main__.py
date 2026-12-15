@@ -8,26 +8,25 @@ from . import __version__, analyze_resources, parse_args, show_help
 
 def main(argv=None):
     """Función principal del punto de entrada."""
-    if argv is not None:
-        sys.argv = [sys.argv[0], *argv]
+    raw_argv = sys.argv[1:] if argv is None else list(argv)
 
     args = None
     try:
         # Manejo básico para --help y --version
-        if len(sys.argv) == 1:
+        if not raw_argv:
             show_help()
             return 0
 
-        if "--help" in sys.argv or "-h" in sys.argv:
+        if "--help" in raw_argv or "-h" in raw_argv:
             show_help()
             return 0
 
-        if "--version" in sys.argv:
+        if "--version" in raw_argv:
             print(f"kubectl-resource-container-audit v{__version__}")
             return 0
 
         # Parsear argumentos y ejecutar análisis
-        args = parse_args()
+        args = parse_args(raw_argv)
         return analyze_resources(args)
 
     except KeyboardInterrupt:

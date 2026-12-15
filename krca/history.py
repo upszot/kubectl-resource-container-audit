@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # krca/history.py - Análisis histórico de recursos usando Prometheus
 
+from concurrent.futures import ThreadPoolExecutor
 import math
 import sys
 import time
 from typing import Dict, List, Optional, Tuple
 
 from .prometheus import PrometheusClient, PrometheusError
-from .utils import parse_duration, nice_step, format_duration
+from .utils import escape_promql_label, format_duration, nice_step, parse_duration
 
 # Clave usada para unir series de Prometheus con los contenedores del cluster
 ContainerKey = Tuple[str, str, str]
@@ -23,9 +24,10 @@ class HistoryAnalyzer:
     # suficiente para dimensionar requests/limits.
     CPU_RATE_WINDOW = '5m'
 
-    def __init__(self, args):
+    def __init__(self, args, namespace: Optional[str] = None):
         self.args = args
-        self.window = parse_duration(getattr(args, 'history_window', '24h') or '24h')
+        self.namespace = namespace if namespace is not None else getattr(args, 'namespace', None)
+        self.window = parse_duration(getattr(args, 'history_window', '7d') or '7d')
         step_arg = getattr(args, 'history_step', None)
         self.step = int(parse_duration(step_arg)) if step_arg else nice_step(self.window)
         self.debug = bool(getattr(args, 'debug', False))
@@ -45,10 +47,10 @@ class HistoryAnalyzer:
     # ------------------------------------------------------------------
     def _selector(self) -> str:
         parts = ['container!=""', 'container!="POD"']
-        namespace = getattr(self.args, 'namespace', None)
         all_namespaces = getattr(self.args, 'all_namespaces', False)
-        if namespace and not all_namespaces:
-            parts.insert(0, f'namespace="{namespace}"')
+        if self.namespace and not all_namespaces:
+            safe_ns = escape_promql_label(self.namespace)
+            parts.insert(0, f'namespace="{safe_ns}"')
         return ','.join(parts)
 
     def _cpu_expression(self) -> str:
@@ -74,19 +76,27 @@ class HistoryAnalyzer:
         if not expected:
             return {}
 
+        # Resolver el endpoint una sola vez antes de consultar CPU y memoria en paralelo
+        endpoint = self.client.endpoint
+
         if self.debug:
             print(
                 f"[krca][history] ventana={self.window:.0f}s step={self.step}s "
-                f"endpoint={self.client.endpoint}",
+                f"selector={{{self._selector()}}} endpoint={endpoint}",
                 file=sys.stderr,
             )
 
-        cpu_series = self.client.query_range(
-            self._cpu_expression(), self.start_ts, self.end_ts, self.step
-        )
-        memory_series = self.client.query_range(
-            self._memory_expression(), self.start_ts, self.end_ts, self.step
-        )
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            cpu_future = executor.submit(
+                self.client.query_range,
+                self._cpu_expression(), self.start_ts, self.end_ts, self.step,
+            )
+            mem_future = executor.submit(
+                self.client.query_range,
+                self._memory_expression(), self.start_ts, self.end_ts, self.step,
+            )
+            cpu_series = cpu_future.result()
+            memory_series = mem_future.result()
 
         stats: Dict[ContainerKey, Dict[str, Dict]] = {}
 

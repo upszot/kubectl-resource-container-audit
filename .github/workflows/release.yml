@@ -2,44 +2,81 @@ name: Release
 
 on:
   push:
+    branches:
+      - master
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
       publish:
-        description: "Publicar en PyPI (si no, sólo construye y valida)"
+        description: "Publicar en PyPI y actualizar Homebrew (si no, sólo construye y valida)"
         type: boolean
         default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build y validación
+    name: Build, tests y validación
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      should_publish: ${{ steps.version.outputs.should_publish }}
+      tag_exists: ${{ steps.version.outputs.tag_exists }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Verificar versión (VERSION vs tag)
+      - name: Resolver versión y decidir publicación
+        id: version
         shell: bash
         run: |
           version="$(tr -d '[:space:]' < VERSION)"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          if git rev-parse -q --verify "refs/tags/v${version}" >/dev/null; then
+            tag_exists="true"
+          else
+            tag_exists="false"
+          fi
+          echo "tag_exists=$tag_exists" >> "$GITHUB_OUTPUT"
+
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             tag="${GITHUB_REF_NAME#v}"
             if [ "$version" != "$tag" ]; then
               echo "::error::VERSION ($version) no coincide con el tag ($tag)"
               exit 1
             fi
+            should_publish="true"
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            if [ "$tag_exists" = "true" ]; then
+              echo "El tag v${version} ya existe; se omite la publicación automática."
+              should_publish="false"
+            else
+              should_publish="true"
+            fi
+          else
+            should_publish="${{ inputs.publish }}"
           fi
 
-      - name: Instalar herramientas
-        run: python -m pip install --upgrade build twine
+          echo "should_publish=$should_publish" >> "$GITHUB_OUTPUT"
+          echo "Versión detectada: v${version} | tag_exists=${tag_exists} | should_publish=${should_publish}"
+
+      - name: Instalar dependencias y herramientas de build
+        run: python -m pip install --upgrade pip build twine && python -m pip install -r requirements.txt
+
+      - name: Ejecutar tests unitarios
+        run: python -m unittest discover -s tests -v
 
       - name: Construir sdist y wheel
         run: python -m build
@@ -64,11 +101,12 @@ jobs:
       - name: Instalar el wheel en un entorno limpio
         shell: bash
         run: |
+          expected="${{ steps.version.outputs.version }}"
           python -m venv /tmp/krca-test
           /tmp/krca-test/bin/pip install --upgrade pip
           /tmp/krca-test/bin/pip install dist/*.whl
-          /tmp/krca-test/bin/krca --version
-          /tmp/krca-test/bin/kubectl-krca --version
+          /tmp/krca-test/bin/krca --version | grep -Fq "v${expected}"
+          /tmp/krca-test/bin/kubectl-krca --version | grep -Fq "v${expected}"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -76,23 +114,189 @@ jobs:
           path: dist/
 
   publish:
-    name: Publicar en PyPI
+    name: Publicar en PyPI y GitHub Release
     needs: build
     runs-on: ubuntu-latest
-    if: >-
-      github.event_name == 'push' ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish)
+    if: needs.build.outputs.should_publish == 'true'
     permissions:
+      contents: write
       id-token: write
     environment:
       name: pypi
       url: https://pypi.org/p/krca
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist/
 
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Publicar en PyPI (Trusted Publishing)
+        uses: pypa/gh-action-pypi-publish@release/v1
         with:
           print-hash: true
+
+      - name: Crear tag y GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TAG_EXISTS: ${{ needs.build.outputs.tag_exists }}
+        run: |
+          tag="v${VERSION}"
+
+          if [ "$TAG_EXISTS" != "true" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" -m "Release ${tag}"
+            git push origin "$tag"
+          fi
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "GitHub Release ${tag} ya existe."
+          else
+            python3 - <<'PY' > /tmp/release-notes.md
+          import os, re
+          version = os.environ["VERSION"]
+          text = open("Changelog.md", encoding="utf-8").read()
+          pattern = rf"^## Version {re.escape(version)}\s*\n(.*?)(?=^## Version |\Z)"
+          match = re.search(pattern, text, flags=re.MULTILINE | re.DOTALL)
+          notes = match.group(1).strip() if match else f"Release v{version}"
+          print(notes)
+          PY
+            gh release create "$tag" dist/* --title "$tag" --notes-file /tmp/release-notes.md
+          fi
+
+          {
+            echo "### Release v${VERSION} publicado en PyPI"
+            echo "- PyPI: https://pypi.org/project/krca/${VERSION}/"
+            echo "- GitHub Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  update-homebrew:
+    name: Actualizar tap de Homebrew
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    if: needs.build.outputs.should_publish == 'true'
+    steps:
+      - name: Verificar secret HOMEBREW_TAP_TOKEN
+        id: check-token
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::warning::Secret HOMEBREW_TAP_TOKEN no configurado; se omite la actualización automática de upszot/homebrew-krca."
+            {
+              echo "### Homebrew (pendiente de configuración)"
+              echo "Configurá el secret \`HOMEBREW_TAP_TOKEN\` en Settings → Secrets and variables → Actions para habilitar el bump automático de \`upszot/homebrew-krca\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repo principal (plantilla de fórmula)
+        if: steps.check-token.outputs.has_token == 'true'
+        uses: actions/checkout@v4
+        with:
+          path: krca-src
+
+      - name: Checkout upszot/homebrew-krca
+        if: steps.check-token.outputs.has_token == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: upszot/homebrew-krca
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-krca
+
+      - name: Obtener URL y SHA256 de PyPI y actualizar Formula/krca.rb
+        if: steps.check-token.outputs.has_token == 'true'
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import time
+          import urllib.request
+
+          version = os.environ["VERSION"]
+          api_url = f"https://pypi.org/pypi/krca/{version}/json"
+
+          sdist_url = None
+          sdist_sha = None
+          last_error = None
+
+          for attempt in range(1, 11):
+              try:
+                  with urllib.request.urlopen(api_url, timeout=15) as resp:
+                      payload = json.loads(resp.read().decode("utf-8"))
+                  for entry in payload.get("urls", []):
+                      if entry.get("packagetype") == "sdist":
+                          sdist_url = entry["url"]
+                          sdist_sha = entry["digests"]["sha256"]
+                          break
+                  if sdist_url and sdist_sha:
+                      break
+              except Exception as exc:
+                  last_error = exc
+              print(f"Esperando propagación en PyPI (intento {attempt}/10)...")
+              time.sleep(6)
+
+          if not sdist_url or not sdist_sha:
+              raise SystemExit(f"No se pudo obtener sdist/sha256 desde {api_url}: {last_error}")
+
+          template_path = "krca-src/packaging/homebrew/Formula/krca.rb"
+          target_path = "homebrew-krca/Formula/krca.rb"
+          os.makedirs(os.path.dirname(target_path), exist_ok=True)
+
+          formula = open(template_path, encoding="utf-8").read()
+          formula, n_url = re.subn(
+              r'^  url ".*"$',
+              f'  url "{sdist_url}"',
+              formula,
+              count=1,
+              flags=re.MULTILINE,
+          )
+          formula, n_sha = re.subn(
+              r'^  sha256 ".*"$',
+              f'  sha256 "{sdist_sha}"',
+              formula,
+              count=1,
+              flags=re.MULTILINE,
+          )
+          if n_url != 1 or n_sha != 1:
+              raise SystemExit("No se pudieron reemplazar url/sha256 en la fórmula")
+
+          with open(target_path, "w", encoding="utf-8") as f:
+              f.write(formula)
+
+          print(f"Fórmula actualizada -> {sdist_url} (sha256={sdist_sha})")
+          PY
+
+      - name: Commit y push en upszot/homebrew-krca
+        if: steps.check-token.outputs.has_token == 'true'
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          cd homebrew-krca
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Formula/krca.rb
+
+          if git diff --cached --quiet; then
+            echo "Formula/krca.rb ya estaba actualizada."
+          else
+            git commit -m "krca ${VERSION}"
+            git push origin HEAD
+            echo "Formula/krca.rb publicada en upszot/homebrew-krca."
+          fi
+
+          {
+            echo "### Homebrew actualizado"
+            echo "- Tap: https://github.com/upszot/homebrew-krca"
+            echo "- Actualizar con: \`brew update && brew upgrade krca\`"
+          } >> "$GITHUB_STEP_SUMMARY"
