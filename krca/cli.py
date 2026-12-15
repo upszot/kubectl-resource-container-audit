@@ -2,8 +2,9 @@
 # krca/cli.py - Módulo para manejo de línea de comandos
 
 import argparse
+import sys
 from . import __version__
-from .utils import parse_duration
+from .utils import KRCAUtils, parse_duration
 
 # Valores por defecto para los umbrales
 DEFAULT_WARNING_PCT = 60
@@ -177,31 +178,57 @@ def parse_custom_columns(spec):
         if col in AVAILABLE_COLUMNS:
             valid_columns.append(col)
         else:
-            print(f"Advertencia: Columna '{col}' no reconocida. Columnas disponibles: {', '.join(AVAILABLE_COLUMNS)}")
-    
+            print(
+                f"Advertencia: Columna '{col}' no reconocida. "
+                f"Columnas disponibles: {', '.join(AVAILABLE_COLUMNS)}",
+                file=sys.stderr,
+            )
+
     return valid_columns if valid_columns else None
 
 def parse_args(argv=None):
     """Parse los argumentos de línea de comandos"""
     parser = create_parser()
-    
-    # Manejo especial para ejecución como plugin de kubectl
-    if argv and len(argv) > 1 and not argv[1].startswith('-'):
-        argv.insert(1, '--')
-    
     args = parser.parse_args(argv)
-    
-    # Validación adicional de argumentos
+
+    # Validación adicional de formato de salida
     if args.output:
         if args.output.lower() == 'wide':
             args.wide_output = True
             args.custom_columns = None
-        else:
+        elif args.output.startswith('custom-columns='):
             args.wide_output = False
             args.custom_columns = parse_custom_columns(args.output)
+            if not args.custom_columns:
+                parser.error(
+                    f"No se especificaron columnas válidas en '{args.output}'. "
+                    f"Columnas disponibles: {', '.join(AVAILABLE_COLUMNS)}"
+                )
+        else:
+            parser.error(
+                f"Formato de salida no soportado: '{args.output}'. "
+                "Use 'wide' o 'custom-columns=<columnas>'"
+            )
     else:
         args.wide_output = False
         args.custom_columns = None
+
+    # Validar umbrales
+    if not KRCAUtils.validate_thresholds(
+        args.warning_pct,
+        args.danger_pct,
+        args.diff_pct,
+        args.underuse_pct,
+    ):
+        parser.error(
+            "Umbrales inválidos: debe cumplirse "
+            "0 <= --underuse-pct < --warning-pct < --danger-pct <= 1000 "
+            "y 0 < --diff-pct <= 1000"
+        )
+
+    # Validar timeout de Prometheus
+    if args.prometheus_timeout <= 0:
+        parser.error("--prometheus-timeout debe ser un entero positivo")
 
     # Validar duraciones del modo histórico
     try:
@@ -245,7 +272,7 @@ Opciones:
   --force               Sobrescribir archivo existente
   --landscape           Orientación horizontal para PDF
 
-Umbles configurables:
+Umbrales configurables:
   --warning-pct PCT     Porcentaje de warning (default: {DEFAULT_WARNING_PCT}%)
   --danger-pct PCT      Porcentaje de danger (default: {DEFAULT_DANGER_PCT}%)
   --diff-pct PCT        Porcentaje de diferencia (default: {DEFAULT_DIFF_PCT}%)

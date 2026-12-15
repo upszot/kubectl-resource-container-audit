@@ -27,10 +27,6 @@ tr:hover {
     overflow-x: auto;
     margin: 10px;
 }
-@page {
-    size: A4 landscape;
-    margin: 10mm;
-}
 /* Asegurar color base para celdas */
 td {
     color: black;

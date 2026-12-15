@@ -2,6 +2,7 @@
 # krca/core.py - Módulo principal completo
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 from tabulate import tabulate
 import sys
 import traceback
@@ -35,7 +36,10 @@ class KRCAnalyzer:
 
     def __init__(self, args):
         self.args = args
-        self.use_color = not args.no_color
+        output_file = getattr(args, 'output_file', None)
+        is_visual_export = bool(output_file and output_file.endswith(('.html', '.pdf')))
+        no_color_env = bool(os.environ.get('NO_COLOR'))
+        self.use_color = not args.no_color and (is_visual_export or not no_color_env)
         self.wide_output = bool(getattr(args, 'wide_output', False))
         self.custom_columns = getattr(args, 'custom_columns', None)
         self.history_requested = bool(getattr(args, 'history', False))
@@ -316,7 +320,10 @@ class KRCAnalyzer:
                     self.args.output_file,
                     self.use_color,
                     getattr(self.args, 'force', False),
-                    getattr(self.args, 'landscape', False)
+                    getattr(self.args, 'landscape', False),
+                    headers=self.headers,
+                    rows=colored_data,
+                    show_index=getattr(self.args, 'number', False),
                 )
             else:
                 print(table_output)
@@ -324,10 +331,20 @@ class KRCAnalyzer:
             return 0
 
         except Exception as e:
-            error_msg = f"{ResourceColorizer.RED}Error:{ResourceColorizer.RESET} {str(e)}"
+            prefix = (
+                f"{ResourceColorizer.RED}Error:{ResourceColorizer.RESET}"
+                if self.use_color
+                else "Error:"
+            )
+            error_msg = f"{prefix} {str(e)}"
             if getattr(self.args, 'debug', False):
-                error_msg += f"\n\n{ResourceColorizer.YELLOW}Debug info:{ResourceColorizer.RESET}\n{traceback.format_exc()}"
-            print(error_msg)
+                debug_header = (
+                    f"{ResourceColorizer.YELLOW}Debug info:{ResourceColorizer.RESET}"
+                    if self.use_color
+                    else "Debug info:"
+                )
+                error_msg += f"\n\n{debug_header}\n{traceback.format_exc()}"
+            print(error_msg, file=sys.stderr)
             return 1
 
 

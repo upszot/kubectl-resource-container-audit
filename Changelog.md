@@ -1,5 +1,40 @@
 # Changelog
 
+## Version 6.1.8
+- [X] Security & FIX:
+  - **Exportación HTML/PDF segura y estructurada (`krca/exporter.py`, `krca/core.py`)**:
+    - `Exporter.export()` recibe ahora `headers`, `rows` y `show_index` directamente
+      desde `KRCAnalyzer`, evitando re-parsear texto tabulado y corrigiendo el desfase
+      de columnas con `--number` o valores con espacios.
+    - Nuevo conversor `_ansi_to_html()` con escape HTML (`html.escape()`): los valores
+      `<none>` vuelven a mostrarse correctamente en HTML/PDF y se previene XSS.
+    - Corregido el cierre balanceado de `<span>` en códigos ANSI (`\033[0m`) y añadido
+      soporte para negrita (`\033[1m`).
+    - Los reportes PDF ya no incluyen grips ni JavaScript de redimensionamiento, y la
+      regla `@page` se genera dinámicamente (`portrait` / `landscape`) según
+      `--landscape` en lugar de quedar fija en `styles.css`.
+  - **Fix JS en `krca/resize.js`**: corregido `querySelector` → `querySelectorAll`
+    sobre la primera fila de datos (evitaba `TypeError: firstRowCells.forEach is not a function`).
+  - **Errores y códigos de salida**:
+    - Sobrescribir un archivo existente sin `--force` ahora lanza `FileExistsError` y
+      devuelve código de salida `1` (en lugar de `0`).
+    - Los errores fatales y advertencias de columnas se imprimen por `stderr` (sin
+      mensajes duplicados) y respetan `--no-color`.
+  - **CLI (`krca/cli.py`, `krca/__main__.py`)**:
+    - Eliminada la mutación `argv.insert(1, '--')` en `parse_args()` que rompía la
+      invocación programática con `-n <namespace>`.
+    - Validación estricta de `-o/--output`, umbrales (`--warning-pct`, `--danger-pct`,
+      `--diff-pct`, `--underuse-pct`) mediante `KRCAUtils.validate_thresholds()`, y
+      `--prometheus-timeout > 0`.
+    - Corregido el typo `"Umbles configurables:"` → `"Umbrales configurables:"` en la
+      ayuda.
+    - `__main__.main(argv)` ya no muta `sys.argv`.
+- [X] Changed:
+  - Respetada la variable de entorno `NO_COLOR` para desactivar salida coloreada en
+    terminal/texto (manteniendo colores en pipes por defecto y en reportes HTML/PDF
+    salvo `--no-color`).
+  - Exportación `.txt` con `encoding='utf-8'` explícito.
+
 ## Version 6.1.7
 - [X] Security & FIX:
   - **Ejecución segura de `kubectl` (`krca/kubectl.py`)**: `KubectlClient.execute()`

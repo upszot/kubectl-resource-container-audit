@@ -8,10 +8,8 @@ document.addEventListener('DOMContentLoaded', function() {
     thElements.forEach(th => createGrip(th));
 
     // Crear grips para la primera fila de datos (opcional)
-    const firstRowCells = table.querySelector('tbody tr:first-child td');
-    if (firstRowCells) {
-        firstRowCells.forEach(td => createGrip(td));
-    }
+    const firstRowCells = table.querySelectorAll('tbody tr:first-child td');
+    firstRowCells.forEach(td => createGrip(td));
 
     function createGrip(cell) {
         const grip = document.createElement('div');

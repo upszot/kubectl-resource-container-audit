@@ -81,9 +81,9 @@ El instalador:
 ### Opciones del instalador
 
 ```bash
-# Instalar la rama actual (v6.1.7)
-curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/v6.1.7/install.sh \
-  | sudo bash -s -- --branch v6.1.7
+# Instalar la rama actual (v6.1.8)
+curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/v6.1.8/install.sh \
+  | sudo bash -s -- --branch v6.1.8
 
 # Instalar otra rama, tag o commit específico
 curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/master/install.sh \
