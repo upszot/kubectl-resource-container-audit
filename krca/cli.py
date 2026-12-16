@@ -2,6 +2,7 @@
 # krca/cli.py - Módulo para manejo de línea de comandos
 
 import argparse
+import os
 import sys
 from . import __version__
 from .utils import KRCAUtils, parse_duration
@@ -328,16 +329,37 @@ def parse_args(argv=None):
 
     return args
 
-def show_help():
-    """Muestra el mensaje de ayuda personalizado"""
-    help_text = f"""
-Kubernetes Resource Container Audit (KRCA) v{__version__}
+def show_help(use_color=None):
+    """Muestra el mensaje de ayuda personalizado con colores e íconos."""
+    if use_color is None:
+        use_color = not bool(os.environ.get("NO_COLOR"))
 
-Uso:
+    if use_color:
+        from .colorizer import ResourceColorizer as C
+        title = f"{C.BOLD}{C.CYAN}Kubernetes Resource Container Audit (KRCA) v{__version__}{C.RESET}"
+        sec = lambda text: f"{C.BOLD}{text}{C.RESET}"
+        c_green = f"{C.GREEN}Verde   {C.RESET}"
+        c_yellow = f"{C.YELLOW}Amarillo{C.RESET}"
+        c_red = f"{C.RED}Rojo    {C.RESET}"
+        c_purple = f"{C.PURPLE}Púrpura {C.RESET}"
+        c_blue = f"{C.BLUE}Azul    {C.RESET}"
+    else:
+        title = f"Kubernetes Resource Container Audit (KRCA) v{__version__}"
+        sec = lambda text: text
+        c_green = "Verde   "
+        c_yellow = "Amarillo"
+        c_red = "Rojo    "
+        c_purple = "Púrpura "
+        c_blue = "Azul    "
+
+    help_text = f"""
+{title}
+
+{sec("Uso:")}
   kubectl resource-container-audit [OPCIONES]
   kubectl krca [OPCIONES]
 
-Opciones:
+{sec("Opciones:")}
   -h, --help            Muestra este mensaje de ayuda
   --version             Muestra la versión actual
   -A, --all-namespaces  Mostrar recursos en todos los namespaces
@@ -353,7 +375,7 @@ Opciones:
   --force               Sobrescribir archivo existente
   --landscape           Orientación horizontal para PDF
 
-Filtros y ordenamiento:
+{sec("Filtros y ordenamiento:")}
   -l, --selector EXPR   Filtrar pods/métricas por label selector (ej: app=nginx)
   --node NODE           Filtrar contenedores corriendo en un nodo específico
   --field-selector EXPR Filtrar pods por field selector (ej: status.phase=Running)
@@ -363,18 +385,19 @@ Filtros y ordenamiento:
   --top N               Limitar la salida a las primeras N filas
   --sum                 Agregar fila TOTAL con la suma de recursos al final
 
-Conexión a Kubernetes:
+{sec("Conexión a Kubernetes:")}
   --context CTX         Contexto de kubeconfig a utilizar
   --kubeconfig PATH     Ruta al archivo kubeconfig a utilizar
 
-Umbrales configurables:
+{sec("Umbrales configurables:")}
   --warning-pct PCT     Porcentaje de warning (default: {DEFAULT_WARNING_PCT}%)
   --danger-pct PCT      Porcentaje de danger (default: {DEFAULT_DANGER_PCT}%)
   --diff-pct PCT        Porcentaje de diferencia (default: {DEFAULT_DIFF_PCT}%)
   --underuse-pct PCT    Porcentaje de infrautilización (default: {DEFAULT_UNDERUSE_PCT}%)
 
-Análisis histórico (Prometheus):
-  --history             Agregar columnas históricas (sin -o wide: STATUS/RESTARTS; con -o wide: STATUS/RESTARTS/SAMPLES/NODE)
+{sec("Análisis histórico (Prometheus):")}
+  --history             Agregar columnas históricas desde Prometheus
+                        (básico: +STATUS/RESTARTS; -o wide: +SAMPLES/NODE_IP/NODE)
   --history-window DUR  Ventana de análisis (default: 7d; ej: 90m, 12h, 7d)
   --history-step DUR    Paso de muestreo (default: 5m)
   --prometheus-namespace NS
@@ -384,8 +407,17 @@ Análisis histórico (Prometheus):
   --prometheus-timeout SEC
                         Timeout de consulta (default: {DEFAULT_PROMETHEUS_TIMEOUT}s)
 
-Columnas disponibles para custom-columns:
-  {', '.join(AVAILABLE_COLUMNS)}
+{sec("Columnas disponibles para custom-columns:")}
+  NAMESPACE, POD, CONTAINER, CPU, REQ_CPU, LIM_CPU, MEMORY, REQ_MEM, LIM_MEM,
+  STATUS, RESTARTS, NODE_IP, NODE, CPU_AVG, CPU_P95, CPU_MAX, MEM_AVG,
+  MEM_P95, MEM_MAX, SAMPLES
+
+{sec("Sistema de colores (activado por defecto):")}
+  🟢 {c_green} - Uso normal entre request y limit / Estado: Running
+  🟡 {c_yellow} - Uso > warning-pct / Requests-limits sin definir / Completed
+  🔴 {c_red} - Uso > danger-pct o > limit / Estado: CrashLoopBackOff
+  🟣 {c_purple} - Uso < request / Gran diff requests-limits (> diff-pct)
+  🔵 {c_blue} - Infrautilización (< underuse-pct) / Otros estados (Pending, Waiting)
 """
     print(help_text)
     return 0

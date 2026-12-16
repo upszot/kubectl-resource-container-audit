@@ -13,12 +13,13 @@ def main(argv=None):
     args = None
     try:
         # Manejo básico para --help y --version
+        help_color = False if "--no-color" in raw_argv else None
         if not raw_argv:
-            show_help()
+            show_help(use_color=help_color)
             return 0
 
         if "--help" in raw_argv or "-h" in raw_argv:
-            show_help()
+            show_help(use_color=help_color)
             return 0
 
         if "--version" in raw_argv:
