@@ -81,9 +81,9 @@ El instalador:
 ### Opciones del instalador
 
 ```bash
-# Instalar la rama actual (v6.1.9)
-curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/v6.1.9/install.sh \
-  | sudo bash -s -- --branch v6.1.9
+# Instalar la rama actual (v6.1.10)
+curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/v6.1.10/install.sh \
+  | sudo bash -s -- --branch v6.1.10
 
 # Instalar otra rama, tag o commit específico
 curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/master/install.sh \
@@ -320,7 +320,8 @@ kubectl-resource-container-audit/
 │   ├── test_colorizer.py
 │   ├── test_kubectl.py
 │   ├── test_prometheus_history.py
-│   └── test_exporter_cli.py
+│   ├── test_exporter_cli.py
+│   └── test_installer.py
 │
 ├── packaging/                  # Archivos de distribución
 │   └── homebrew/               # Fórmula y recursos del tap de Homebrew
