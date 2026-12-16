@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# KRCA Installer v7.2
+# KRCA Installer v7.3
 #
 # Instalación recomendada:
 #   curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/master/install.sh | sudo bash
@@ -9,7 +9,11 @@
 
 set -Eeuo pipefail
 
-INSTALLER_VERSION="7.2"
+# En servidores endurecidos (CIS) root/sudo suele usar umask 0077/0027, lo que
+# deja $INSTALL_DIR, venv/ y VERSION inaccesibles para usuarios no-root.
+umask 022
+
+INSTALLER_VERSION="7.3"
 KRCA_REPO="${KRCA_REPO:-upszot/kubectl-resource-container-audit}"
 DEFAULT_INSTALL_DIR="/usr/local/share/kubectl-resource-container-audit"
 DEFAULT_BIN_DIR="/usr/local/bin"
@@ -420,19 +424,38 @@ install_files() {
         die "VERSION instalado ($installed_version) distinto al esperado ($APP_VERSION)"
     fi
 
-    # Permisos consistentes. El código queda propiedad de root cuando se
-    # instala con sudo (cp -R no preserva el owner del checkout).
+    ok "Archivos instalados"
+}
+
+# Normaliza permisos bajo principio de mínimo privilegio (755 directorios y
+# scripts ejecutables, 644 archivos normales, a+rX en venv/). Repara también
+# instalaciones previas creadas con un umask restrictivo (0077/0027).
+fix_permissions() {
+    chmod 755 "$INSTALL_DIR"
+
+    local file
+    for file in VERSION requirements.txt LICENSE README.md Changelog.md; do
+        [ -f "$INSTALL_DIR/$file" ] && chmod 644 "$INSTALL_DIR/$file"
+    done
+
     find "$INSTALL_DIR/krca" "$INSTALL_DIR/scripts" -type d -exec chmod 755 {} +
     find "$INSTALL_DIR/krca" "$INSTALL_DIR/scripts" -type f -exec chmod 644 {} +
     chmod 755 "$INSTALL_DIR/scripts/krca" "$INSTALL_DIR/scripts/krca-wrapper.sh"
 
-    ok "Archivos instalados"
+    if [ -d "$INSTALL_DIR/venv" ]; then
+        # a+rX da lectura a todos y +x sólo a directorios y archivos que ya son
+        # ejecutables (p. ej. venv/bin/python3, .so), sin marcar .py como +x.
+        chmod -R a+rX "$INSTALL_DIR/venv"
+    fi
 }
 
 setup_symlinks() {
     info "Configurando comandos en $BIN_DIR..."
 
-    mkdir -p "$BIN_DIR"
+    if [ ! -d "$BIN_DIR" ]; then
+        mkdir -p "$BIN_DIR"
+        chmod 755 "$BIN_DIR"
+    fi
     ln -sfn "$INSTALL_DIR/scripts/krca-wrapper.sh" "$BIN_DIR/krca"
     ln -sfn "$INSTALL_DIR/scripts/krca-wrapper.sh" "$BIN_DIR/kubectl-krca"
 
@@ -525,6 +548,66 @@ bin_command_version() {
     "$BIN_DIR/kubectl-krca" --version 2>/dev/null || true
 }
 
+# Devuelve 0 si la ruta tiene los bits mínimos para otros usuarios (r o rx).
+path_has_world_mode() {
+    local path="$1"
+    local kind="$2"
+    local python
+    python="$(resolve_python)"
+
+    "$python" - "$path" "$kind" 2>/dev/null <<'PY'
+import os, stat, sys
+path, kind = sys.argv[1], sys.argv[2]
+try:
+    mode = stat.S_IMODE(os.stat(path).st_mode)
+except OSError:
+    raise SystemExit(1)
+need = stat.S_IROTH | (stat.S_IXOTH if kind == "rx" else 0)
+raise SystemExit(0 if (mode & need) == need else 1)
+PY
+}
+
+# Comprueba permisos mínimos de lectura/travesía para usuarios no-root.
+# Devuelve la cantidad de rutas con permisos insuficientes.
+check_install_permissions() {
+    local issues=0
+
+    if ! path_has_world_mode "$INSTALL_DIR" rx; then
+        warn "Permisos restrictivos en $INSTALL_DIR (requiere lectura y ejecución: chmod 755)"
+        issues=$((issues + 1))
+    fi
+    if [ -f "$INSTALL_DIR/VERSION" ] && ! path_has_world_mode "$INSTALL_DIR/VERSION" r; then
+        warn "Permisos restrictivos en $INSTALL_DIR/VERSION (requiere lectura: chmod 644)"
+        issues=$((issues + 1))
+    fi
+    if [ -f "$INSTALL_DIR/scripts/krca-wrapper.sh" ] \
+        && ! path_has_world_mode "$INSTALL_DIR/scripts/krca-wrapper.sh" rx; then
+        warn "Permisos restrictivos en $INSTALL_DIR/scripts/krca-wrapper.sh (requiere chmod 755)"
+        issues=$((issues + 1))
+    fi
+    if [ -d "$INSTALL_DIR/venv" ]; then
+        if ! path_has_world_mode "$INSTALL_DIR/venv" rx \
+            || ! path_has_world_mode "$INSTALL_DIR/venv/bin/python3" rx; then
+            warn "Permisos restrictivos en $INSTALL_DIR/venv (requiere chmod -R a+rX)"
+            issues=$((issues + 1))
+        fi
+    fi
+
+    return "$issues"
+}
+
+run_as_sudo_user_version() {
+    [ "$(id -u)" -eq 0 ] || return 0
+    [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ] || return 0
+    [ -x "$BIN_DIR/kubectl-krca" ] || return 0
+
+    if command -v runuser >/dev/null 2>&1; then
+        runuser -u "$SUDO_USER" -- "$BIN_DIR/kubectl-krca" --version 2>/dev/null || true
+    elif command -v su >/dev/null 2>&1; then
+        su -s /bin/sh "$SUDO_USER" -c 'exec "$0" --version' "$BIN_DIR/kubectl-krca" 2>/dev/null || true
+    fi
+}
+
 path_binary() {
     command -v kubectl-krca 2>/dev/null || true
 }
@@ -611,6 +694,26 @@ verify_install() {
     fi
 
     check_path_resolution
+
+    if ! check_install_permissions; then
+        die "La instalación quedó con permisos restrictivos para usuarios no-root"
+    fi
+
+    if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+        local user_version
+        user_version="$(run_as_sudo_user_version)"
+        case "$user_version" in
+            *"v${expected}"*)
+                ok "Ejecución como '$SUDO_USER': $user_version"
+                ;;
+            *)
+                if [ "$INSTALL_DEPS" -eq 1 ]; then
+                    die "El usuario '$SUDO_USER' no pudo ejecutar $BIN_DIR/kubectl-krca --version (obtenido: '${user_version:-sin salida}')"
+                fi
+                warn "El usuario '$SUDO_USER' no pudo ejecutar $BIN_DIR/kubectl-krca --version"
+                ;;
+        esac
+    fi
 
     if command -v kubectl >/dev/null 2>&1; then
         REPORTED_KUBECTL_VERSION="$(kubectl krca --version 2>&1 || true)"
@@ -716,6 +819,10 @@ doctor() {
         && "$INSTALL_DIR/venv/bin/pip" show krca >/dev/null 2>&1; then
         warn "Hay una distribución 'krca' instalada dentro del venv (puede tapar el código instalado)"
         "$INSTALL_DIR/venv/bin/pip" show krca 2>/dev/null | sed -n 's/^Version: /  Versión en venv: /p'
+        problems=$((problems + 1))
+    fi
+
+    if ! check_install_permissions; then
         problems=$((problems + 1))
     fi
 
@@ -835,6 +942,7 @@ main() {
     purge_venv_krca
     install_dependencies
     install_files
+    fix_permissions
     setup_symlinks
     remove_legacy_env
     verify_install

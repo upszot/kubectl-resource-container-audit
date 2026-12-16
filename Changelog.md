@@ -1,5 +1,24 @@
 # Changelog
 
+## Version 6.1.10
+- [X] FIX:
+  - **Instalador v7.3 (`install.sh`) — permisos en servidores endurecidos (`umask 0077`/`0027`)**:
+    - Se fija `umask 022` al inicio del script para que `$INSTALL_DIR`, `$BIN_DIR`,
+      `venv/`, `VERSION` y los paquetes instalados por `pip` nazcan accesibles para
+      usuarios no-root.
+    - Nueva función `fix_permissions()` bajo principio de mínimo privilegio (repara
+      también instalaciones previas): `755` en directorios y scripts ejecutables,
+      `644` en archivos de código/documentación (sin `+x`), y `chmod -R a+rX` en
+      `venv/` (otorga `+x` solo a directorios y binarios ejecutables, manteniendo los
+      `.py` en `644`).
+    - `verify_install()` y `--doctor` ahora validan permisos de lectura/travesía para
+      usuarios no-root; al instalar con `sudo`, `verify_install()` comprueba además la
+      ejecución real de `kubectl-krca --version` como `$SUDO_USER`.
+- [X] Added:
+  - `tests/test_installer.py`: pruebas automatizadas del instalador ejecutado bajo
+    `umask 0077`, reparación de un `venv` previo en `700`/`600` y detección en
+    `--doctor`.
+
 ## Version 6.1.9
 - [X] Added:
   - **Suite de tests automatizados (`tests/`)**: pruebas unitarias con `unittest`
