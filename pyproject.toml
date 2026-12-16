@@ -69,6 +69,7 @@ packages = ["krca"]
 [tool.hatch.build.targets.sdist]
 include = [
     "/krca",
+    "/doc",
     "/tests",
     "/scripts",
     "/packaging",

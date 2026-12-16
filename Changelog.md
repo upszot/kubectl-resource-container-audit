@@ -1,5 +1,23 @@
 # Changelog
 
+## Version 6.2.1
+- [X] Added:
+  - **Documentación modular en `doc/`**: nuevas guías dedicadas para instalación
+    (`doc/installation.md`), uso y ejemplos (`doc/usage-and-examples.md`), análisis
+    histórico con Prometheus (`doc/prometheus-history.md`), exportación de reportes
+    (`doc/exporting.md`) y desarrollo/CI (`doc/development.md`).
+  - **GIF animado de demostración (`.img/krca-demo.gif`)** y capturas renovadas
+    (`.img/krca--help.png`, `.img/krca-example.png`,
+    `.img/prometheus/krca-prometheus_01.png`) generadas desde salidas reales
+    sanitizadas.
+- [X] Changed & FIX:
+  - **Restaurado estilo visual en `--help` (`krca/cli.py`, `krca/__main__.py`)**:
+    vuelven el título en cian, encabezados en negrita y la leyenda con íconos de
+    colores (`🟢 🟡 🔴 🟣 🔵`), respetando `--no-color` y `NO_COLOR`.
+  - Renovado `README.md` como portada concisa con badge de CI, GIF animado, inicio
+    rápido e índice hacia `doc/`.
+  - Incluido `/doc` en el `sdist` de `pyproject.toml`.
+
 ## Version 6.2.0
 - [X] Added:
   - **Filtro por labels (`-l`, `--selector EXPR`)**: filtra pods y métricas del lado del

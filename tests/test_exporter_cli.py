@@ -51,12 +51,24 @@ class TestExporterAndCLI(unittest.TestCase):
                 self.assertEqual(ctx.exception.code, 2)
                 self.assertTrue(err.getvalue().strip())
 
-    def test_show_help_typo_fixed(self):
+    def test_show_help_icons_colors_and_no_color(self):
         out = io.StringIO()
         with redirect_stdout(out):
-            show_help()
-        self.assertIn("Umbrales configurables:", out.getvalue())
-        self.assertNotIn("Umbles configurables:", out.getvalue())
+            show_help(use_color=True)
+        colored_help = out.getvalue()
+        self.assertIn("Umbrales configurables:", colored_help)
+        self.assertNotIn("Umbles configurables:", colored_help)
+        self.assertIn("Sistema de colores", colored_help)
+        for icon in ("🟢", "🟡", "🔴", "🟣", "🔵"):
+            self.assertIn(icon, colored_help)
+        self.assertIn("\033[", colored_help)
+
+        out_plain = io.StringIO()
+        with redirect_stdout(out_plain):
+            rc = cli_main(["--help", "--no-color"])
+        self.assertEqual(rc, 0)
+        self.assertNotIn("\033[", out_plain.getvalue())
+        self.assertIn("🟢", out_plain.getvalue())
 
     def test_ansi_to_html_escaping_and_span_balance(self):
         html_none = Exporter._ansi_to_html(f"{ResourceColorizer.YELLOW}<none>{ResourceColorizer.RESET}")
