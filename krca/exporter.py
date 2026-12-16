@@ -73,6 +73,8 @@ class Exporter:
         headers: Optional[Sequence[str]] = None,
         rows: Optional[Sequence[Sequence[str]]] = None,
         show_index: bool = False,
+        include_headers: bool = True,
+        has_summary_row: bool = False,
     ) -> None:
         """
         Exporta los datos al formato especificado o imprime en pantalla.
@@ -86,6 +88,8 @@ class Exporter:
             headers: Encabezados estructurados (opcional, preferido para HTML/PDF)
             rows: Filas estructuradas (opcional, preferido para HTML/PDF)
             show_index: Incluir columna de índice (#) en la tabla exportada
+            include_headers: Incluir fila de encabezados en HTML/PDF
+            has_summary_row: Si True, la última fila es TOTAL (sin número de índice)
         """
         if not output_file:
             print(data)
@@ -106,6 +110,8 @@ class Exporter:
                 headers=headers,
                 rows=rows,
                 show_index=show_index,
+                include_headers=include_headers,
+                has_summary_row=has_summary_row,
             )
         elif output_file.endswith('.pdf'):
             Exporter._export_pdf(
@@ -115,6 +121,8 @@ class Exporter:
                 headers=headers,
                 rows=rows,
                 show_index=show_index,
+                include_headers=include_headers,
+                has_summary_row=has_summary_row,
             )
             success_msg = f"PDF generado: {output_file}"
             print(ResourceColorizer.green(success_msg) if use_color else success_msg)
@@ -156,6 +164,8 @@ class Exporter:
         headers: Optional[Sequence[str]] = None,
         rows: Optional[Sequence[Sequence[str]]] = None,
         show_index: bool = False,
+        include_headers: bool = True,
+        has_summary_row: bool = False,
     ) -> None:
         """Exporta a archivo HTML conservando los colores ANSI de forma segura."""
         if headers is not None and rows is not None:
@@ -163,7 +173,11 @@ class Exporter:
             table_rows = [[str(cell) for cell in row] for row in rows]
             if show_index:
                 table_headers = ["#"] + table_headers
-                table_rows = [[str(idx)] + row for idx, row in enumerate(table_rows)]
+                last_idx = len(table_rows) - 1
+                table_rows = [
+                    ([""] if (has_summary_row and idx == last_idx) else [str(idx)]) + row
+                    for idx, row in enumerate(table_rows)
+                ]
         else:
             table_headers, table_rows = Exporter._parse_plain_table(data)
 
@@ -171,6 +185,8 @@ class Exporter:
             "<thead><tr>"
             + "".join(f"<th>{Exporter._ansi_to_html(h)}</th>" for h in table_headers)
             + "</tr></thead>"
+            if include_headers
+            else ""
         )
         tbody = (
             "<tbody>"
@@ -231,6 +247,8 @@ class Exporter:
         headers: Optional[Sequence[str]] = None,
         rows: Optional[Sequence[Sequence[str]]] = None,
         show_index: bool = False,
+        include_headers: bool = True,
+        has_summary_row: bool = False,
     ) -> None:
         """Exporta a archivo PDF usando wkhtmltopdf"""
         with tempfile.NamedTemporaryFile(suffix='.html', delete=False) as tmp_html:
@@ -246,6 +264,8 @@ class Exporter:
                 headers=headers,
                 rows=rows,
                 show_index=show_index,
+                include_headers=include_headers,
+                has_summary_row=has_summary_row,
             )
 
             options = [

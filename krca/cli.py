@@ -21,11 +21,17 @@ HISTORICAL_COLUMNS = [
     'CPU_AVG', 'CPU_P95', 'CPU_MAX', 'MEM_AVG', 'MEM_P95', 'MEM_MAX', 'SAMPLES'
 ]
 
-# Columnas disponibles para custom-columns
+# Columnas disponibles para custom-columns y --sort-by
 AVAILABLE_COLUMNS = [
     'NAMESPACE', 'POD', 'CONTAINER', 'CPU', 'REQ_CPU', 'LIM_CPU',
     'MEMORY', 'REQ_MEM', 'LIM_MEM', 'STATUS', 'RESTARTS', 'NODE_IP', 'NODE'
 ] + HISTORICAL_COLUMNS
+
+# Alias amigables aceptados por --sort-by (normalizados a mayúsculas)
+SORT_ALIASES = {
+    'MEM': 'MEMORY',
+    'RAM': 'MEMORY',
+}
 
 def create_parser():
     """Crea y configura el parser de argumentos"""
@@ -62,6 +68,63 @@ def create_parser():
         "--no-color",
         action="store_true",
         help="Deshabilitar salida coloreada"
+    )
+    parser.add_argument(
+        "--no-headers",
+        action="store_true",
+        help="Omitir la fila de encabezados"
+    )
+
+    # Filtros y ordenamiento
+    filter_group = parser.add_argument_group('Filtros y ordenamiento')
+    filter_group.add_argument(
+        "-l", "--selector",
+        metavar="SELECTOR",
+        help="Filtrar pods y métricas por label selector (ej: app.kubernetes.io/name=elastic-agent)"
+    )
+    filter_group.add_argument(
+        "--node",
+        metavar="NODE",
+        help="Filtrar contenedores ejecutándose en un nodo específico"
+    )
+    filter_group.add_argument(
+        "--field-selector",
+        metavar="EXPR",
+        help="Filtrar pods por field selector de kubectl (ej: status.phase=Running)"
+    )
+    filter_group.add_argument(
+        "--sort-by",
+        metavar="COLUMN",
+        help="Ordenar por columna (descendente por defecto; ej: cpu, memory, restarts, mem_p95)"
+    )
+    filter_group.add_argument(
+        "--asc",
+        action="store_true",
+        help="Orden ascendente (menor a mayor) al usar --sort-by"
+    )
+    filter_group.add_argument(
+        "--top",
+        type=int,
+        metavar="N",
+        help="Mostrar sólo las primeras N filas"
+    )
+    filter_group.add_argument(
+        "--sum",
+        action="store_true",
+        help="Agregar una fila TOTAL con la suma de recursos al final"
+    )
+
+    # Conexión a Kubernetes
+    cluster_group = parser.add_argument_group('Conexión a Kubernetes')
+    cluster_group.add_argument(
+        "--context",
+        metavar="CTX",
+        help="Contexto de kubeconfig a utilizar"
+    )
+    cluster_group.add_argument(
+        "--kubeconfig",
+        metavar="PATH",
+        help="Ruta al archivo kubeconfig a utilizar"
     )
     
     # Formato de salida
@@ -226,6 +289,23 @@ def parse_args(argv=None):
             "y 0 < --diff-pct <= 1000"
         )
 
+    # Validar --sort-by
+    if args.sort_by is not None:
+        normalized = args.sort_by.strip().upper().replace('-', '_')
+        normalized = SORT_ALIASES.get(normalized, normalized)
+        if normalized not in AVAILABLE_COLUMNS:
+            parser.error(
+                f"Columna no válida para --sort-by: '{args.sort_by}'. "
+                f"Columnas disponibles: {', '.join(AVAILABLE_COLUMNS)} (alias: mem, ram)"
+            )
+        args.sort_by = normalized
+        if args.sort_by in HISTORICAL_COLUMNS:
+            args.history = True
+
+    # Validar --top
+    if args.top is not None and args.top <= 0:
+        parser.error("--top debe ser un entero positivo")
+
     # Validar timeout de Prometheus
     if args.prometheus_timeout <= 0:
         parser.error("--prometheus-timeout debe ser un entero positivo")
@@ -266,11 +346,26 @@ Opciones:
   --number              Mostrar números de fila
   --debug               Mostrar tablas de depuración
   --no-color            Deshabilitar salida coloreada
+  --no-headers          Omitir la fila de encabezados
   -o, --output FORMAT   Formato de salida (wide|custom-columns=<columnas>)
                         Ejemplo: -o custom-columns=NAMESPACE,POD,CPU,MEMORY
   --output-file FILE    Guardar salida en archivo (soporta .txt, .html, .pdf)
   --force               Sobrescribir archivo existente
   --landscape           Orientación horizontal para PDF
+
+Filtros y ordenamiento:
+  -l, --selector EXPR   Filtrar pods/métricas por label selector (ej: app=nginx)
+  --node NODE           Filtrar contenedores corriendo en un nodo específico
+  --field-selector EXPR Filtrar pods por field selector (ej: status.phase=Running)
+  --sort-by COLUMN      Ordenar por columna numérica/texto (descendente por defecto;
+                        ej: cpu, memory, req_cpu, restarts, mem_p95)
+  --asc                 Invertir --sort-by a orden ascendente (menor a mayor)
+  --top N               Limitar la salida a las primeras N filas
+  --sum                 Agregar fila TOTAL con la suma de recursos al final
+
+Conexión a Kubernetes:
+  --context CTX         Contexto de kubeconfig a utilizar
+  --kubeconfig PATH     Ruta al archivo kubeconfig a utilizar
 
 Umbrales configurables:
   --warning-pct PCT     Porcentaje de warning (default: {DEFAULT_WARNING_PCT}%)

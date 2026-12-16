@@ -73,36 +73,71 @@ class KubectlClient:
             raise KubectlError(error_msg)
 
     @staticmethod
-    def get_pods(namespace: Optional[str] = None, all_namespaces: bool = False) -> Dict:
+    def _base_cmd(
+        context: Optional[str] = None,
+        kubeconfig: Optional[str] = None,
+    ) -> List[str]:
+        """Construye el prefijo de comando kubectl con flags globales de conexión."""
+        cmd = ["kubectl"]
+        if kubeconfig:
+            cmd.extend(["--kubeconfig", kubeconfig])
+        if context:
+            cmd.extend(["--context", context])
+        return cmd
+
+    @staticmethod
+    def get_pods(
+        namespace: Optional[str] = None,
+        all_namespaces: bool = False,
+        label_selector: Optional[str] = None,
+        field_selector: Optional[str] = None,
+        context: Optional[str] = None,
+        kubeconfig: Optional[str] = None,
+    ) -> Dict:
         """
         Obtiene la lista de pods en formato JSON.
 
         Args:
             namespace: Namespace específico (opcional)
             all_namespaces: Si True, obtiene pods de todos los namespaces
+            label_selector: Label selector de Kubernetes (-l)
+            field_selector: Field selector de Kubernetes (--field-selector)
+            context: Contexto de kubeconfig (--context)
+            kubeconfig: Ruta al archivo kubeconfig (--kubeconfig)
 
         Returns:
             Diccionario con la lista de pods en formato JSON
         """
-        cmd = ["kubectl", "get", "pods"]
+        cmd = KubectlClient._base_cmd(context=context, kubeconfig=kubeconfig)
+        cmd.extend(["get", "pods"])
         if all_namespaces:
             cmd.append("-A")
         else:
-            ns = namespace or KubectlClient.get_current_namespace()
+            ns = namespace or KubectlClient.get_current_namespace(
+                context=context, kubeconfig=kubeconfig
+            )
             cmd.extend(["-n", ns])
+        if label_selector:
+            cmd.extend(["-l", label_selector])
+        if field_selector:
+            cmd.extend(["--field-selector", field_selector])
         cmd.extend(["-o", "json"])
         output = KubectlClient.execute(cmd)
         return json.loads(output)
 
     @staticmethod
-    def get_current_namespace() -> str:
+    def get_current_namespace(
+        context: Optional[str] = None,
+        kubeconfig: Optional[str] = None,
+    ) -> str:
         """
         Obtiene el namespace actual del contexto.
 
         Returns:
             Nombre del namespace actual
         """
-        cmd = ["kubectl", "config", "view", "--minify", "-o", "jsonpath={..namespace}"]
+        cmd = KubectlClient._base_cmd(context=context, kubeconfig=kubeconfig)
+        cmd.extend(["config", "view", "--minify", "-o", "jsonpath={..namespace}"])
         namespace = KubectlClient.execute(cmd, ignore_errors=True)
         return namespace if namespace else "default"
 
@@ -110,6 +145,9 @@ class KubectlClient:
     def get_metrics(
         namespace: Optional[str] = None,
         all_namespaces: bool = False,
+        label_selector: Optional[str] = None,
+        context: Optional[str] = None,
+        kubeconfig: Optional[str] = None,
     ) -> Dict[Tuple[str, str], Dict[str, Dict[str, str]]]:
         """
         Obtiene las métricas de uso de recursos con validación de formatos.
@@ -117,18 +155,26 @@ class KubectlClient:
         Args:
             namespace: Namespace específico (opcional)
             all_namespaces: Si True, obtiene métricas de todos los namespaces
+            label_selector: Label selector de Kubernetes (-l)
+            context: Contexto de kubeconfig (--context)
+            kubeconfig: Ruta al archivo kubeconfig (--kubeconfig)
 
         Returns:
             Diccionario indexado por (namespace, pod) -> contenedor -> métricas
         """
         try:
-            cmd = ["kubectl", "top", "pods", "--no-headers", "--containers"]
+            cmd = KubectlClient._base_cmd(context=context, kubeconfig=kubeconfig)
+            cmd.extend(["top", "pods", "--no-headers", "--containers"])
             effective_ns: Optional[str] = None
             if all_namespaces:
                 cmd.append("-A")
             else:
-                effective_ns = namespace or KubectlClient.get_current_namespace()
+                effective_ns = namespace or KubectlClient.get_current_namespace(
+                    context=context, kubeconfig=kubeconfig
+                )
                 cmd.extend(["-n", effective_ns])
+            if label_selector:
+                cmd.extend(["-l", label_selector])
 
             output = KubectlClient.execute(cmd, ignore_errors=True)
             metrics: Dict[Tuple[str, str], Dict[str, Dict[str, str]]] = {}

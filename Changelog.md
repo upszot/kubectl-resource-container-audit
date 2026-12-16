@@ -1,5 +1,32 @@
 # Changelog
 
+## Version 6.2.0
+- [X] Added:
+  - **Filtro por labels (`-l`, `--selector EXPR`)**: filtra pods y métricas del lado del
+    API server (`kubectl get pods -l` y `kubectl top pods -l`) y hereda el filtro
+    automáticamente en el análisis histórico (`--history`).
+  - **Filtro por nodo (`--node NODE`) y `--field-selector EXPR`**: filtra contenedores
+    corriendo en un nodo específico (`spec.nodeName=<NODE>`) o por cualquier field
+    selector de Kubernetes (`status.phase=Running`, `status.phase!=Succeeded`, etc.),
+    combinables entre sí.
+  - **Ordenamiento numérico (`--sort-by COLUMN` y `--asc`)**: ordena por valor numérico
+    real (descendente por defecto, igual que `kubectl top pods --sort-by=cpu`) para
+    `cpu`, `memory`/`mem`/`ram`, `req_cpu`, `lim_cpu`, `req_mem`, `lim_mem`, `restarts`,
+    columnas de texto y columnas históricas (`cpu_avg`, `cpu_p95`, `cpu_max`, `mem_avg`,
+    `mem_p95`, `mem_max`, `samples`, activando `--history` automáticamente). Los valores
+    faltantes (`-`, `<none>`) siempre se ubican al final.
+  - **Top N (`--top N`)**: limita la salida a las primeras `N` filas tras ordenar,
+    preservando encabezados y exportaciones (`.txt`, `.html`, `.pdf`).
+  - **Fila de totales (`--sum`)**: agrega una fila `TOTAL` al final con la suma numérica
+    de CPU, memoria, requests, limits, reinicios y métricas históricas de las filas
+    mostradas (compatible con `--number`, HTML y PDF).
+  - **Soporte multi-cluster (`--context CTX` y `--kubeconfig PATH`)**: permite auditar
+    otros clusters/contextos sin cambiar el contexto activo, propagándose a `kubectl` y
+    a `PrometheusClient`.
+  - **Sin encabezados (`--no-headers`)**: omite la fila de encabezados en terminal,
+    `.txt`, `.html` y `.pdf` para facilitar su uso en scripts y pipes.
+  - `tests/test_filters_sort.py`: tests unitarios completos para todos los nuevos flags.
+
 ## Version 6.1.10
 - [X] FIX:
   - **Instalador v7.3 (`install.sh`) — permisos en servidores endurecidos (`umask 0077`/`0027`)**:

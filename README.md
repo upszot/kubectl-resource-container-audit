@@ -81,9 +81,9 @@ El instalador:
 ### Opciones del instalador
 
 ```bash
-# Instalar la rama actual (v6.1.10)
-curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/v6.1.10/install.sh \
-  | sudo bash -s -- --branch v6.1.10
+# Instalar la rama actual (v6.2.0)
+curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/v6.2.0/install.sh \
+  | sudo bash -s -- --branch v6.2.0
 
 # Instalar otra rama, tag o commit específico
 curl -fsSL https://raw.githubusercontent.com/upszot/kubectl-resource-container-audit/master/install.sh \
@@ -144,6 +144,46 @@ sudo ./uninstall.sh --yes
 kubectl krca --help
 ```
 ![KRCA en acción](.img/krca--help.png)
+
+---
+
+## 🔎 Filtros, ordenamiento, totales y multi-cluster
+
+KRCA incorpora opciones equivalentes a `kubectl get pods` y `kubectl top pods` para
+enfocar auditorías en workloads, nodos o clusters específicos:
+
+| Opción | Descripción |
+|---|---|
+| `-l`, `--selector EXPR` | Filtra pods y métricas por label selector (`k=v`, `k in (a,b)`, `!k`) |
+| `--node NODE` | Filtra contenedores corriendo en un nodo específico (`spec.nodeName=<NODE>`) |
+| `--field-selector EXPR` | Filtro nativo de campos de `kubectl get pods` (ej. `status.phase=Running`) |
+| `--sort-by COLUMN` | Ordena por valor numérico real (descendente por defecto; ej. `cpu`, `memory`/`mem`, `req_cpu`, `restarts`, `mem_p95`) |
+| `--asc` | Invierte `--sort-by` a orden ascendente (menor a mayor) |
+| `--top N` | Muestra sólo las primeras `N` filas tras ordenar (preservando headers y HTML/PDF) |
+| `--sum` | Agrega una fila `TOTAL` al final con la suma de recursos de las filas mostradas |
+| `--context CTX` | Audita otro contexto de kubeconfig sin cambiar el contexto activo (también aplica a `--history`) |
+| `--kubeconfig PATH` | Usa un archivo kubeconfig alternativo |
+| `--no-headers` | Omite la fila de encabezados (ideal para scripts y pipes) |
+
+```sh
+# Filtrar por label y mostrar la suma total de recursos del workload
+kubectl krca -n kube-system -l app.kubernetes.io/name=elastic-agent --sum
+
+# Top 15 contenedores con mayor consumo de CPU en todo el cluster
+kubectl krca -A --sort-by=cpu --top 15
+
+# Auditar un nodo específico ordenado por memoria y con fila TOTAL
+kubectl krca -A --node worker-01 --sort-by=memory --sum
+
+# Filtrar sólo pods Running y ordenar por reinicios
+kubectl krca -A -o wide --field-selector status.phase=Running --sort-by=restarts --top 10
+
+# Combinar label + análisis histórico ordenado por pico P95 de memoria
+kubectl krca -n kube-system -l app.kubernetes.io/name=elastic-agent --history --sort-by=mem_p95
+
+# Auditar otro cluster sin cambiar de contexto y exportar el Top 20 a HTML
+kubectl krca --context prod-east -A --sort-by=cpu --top 20 --sum --output-file top20.html
+```
 
 ---
 
@@ -321,7 +361,8 @@ kubectl-resource-container-audit/
 │   ├── test_kubectl.py
 │   ├── test_prometheus_history.py
 │   ├── test_exporter_cli.py
-│   └── test_installer.py
+│   ├── test_installer.py
+│   └── test_filters_sort.py
 │
 ├── packaging/                  # Archivos de distribución
 │   └── homebrew/               # Fórmula y recursos del tap de Homebrew

@@ -37,6 +37,8 @@ class HistoryAnalyzer:
             service=getattr(args, 'prometheus_service', None),
             timeout=getattr(args, 'prometheus_timeout', PrometheusClient.DEFAULT_TIMEOUT),
             debug=self.debug,
+            context=getattr(args, 'context', None),
+            kubeconfig=getattr(args, 'kubeconfig', None),
         )
 
         self.end_ts = time.time()

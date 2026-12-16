@@ -39,12 +39,16 @@ class PrometheusClient:
         timeout: int = DEFAULT_TIMEOUT,
         kubectl_bin: Optional[str] = None,
         debug: bool = False,
+        context: Optional[str] = None,
+        kubeconfig: Optional[str] = None,
     ):
         self.namespace = namespace
         self.service = service
         self.timeout = max(int(timeout or self.DEFAULT_TIMEOUT), 1)
         self.kubectl_bin = kubectl_bin or shutil.which('kubectl') or 'kubectl'
         self.debug = debug
+        self.context = context
+        self.kubeconfig = kubeconfig
         self._target: Optional[Tuple[str, str, int, str]] = None
 
     # ------------------------------------------------------------------
@@ -56,7 +60,12 @@ class PrometheusClient:
 
     def _run_kubectl(self, args: List[str], timeout: Optional[int] = None) -> str:
         """Ejecuta kubectl sin shell y devuelve stdout."""
-        cmd = [self.kubectl_bin] + args
+        cmd = [self.kubectl_bin]
+        if self.kubeconfig:
+            cmd.extend(['--kubeconfig', self.kubeconfig])
+        if self.context:
+            cmd.extend(['--context', self.context])
+        cmd.extend(args)
         try:
             result = subprocess.run(
                 cmd,
